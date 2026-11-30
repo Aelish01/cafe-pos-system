@@ -12,6 +12,10 @@
         <mat-icon>receipt_long</mat-icon>
         <span>Today's Bills</span>
       </a>
+      <a *ngIf="authService.canAccessUnit('amul')" mat-button routerLink="/amul/billing">
+        <mat-icon>storefront</mat-icon>
+        <span>Amul POS</span>
+      </a>
     </nav>
 
     <a

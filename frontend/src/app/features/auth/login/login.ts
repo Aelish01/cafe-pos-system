@@ -47,11 +47,15 @@ export class Login {
     if (this.form.invalid) return;
     this.loading = true;
     this.authService.login(this.form.value.username, this.form.value.password).subscribe({
-      next: (res: any) => {
+      next: (res) => {
         this.loading = false;
         this.cdr.markForCheck();
         if (res.user.role === 'admin') {
           this.router.navigate(['/admin/dashboard']);
+        } else if (res.user.role === 'amulAdmin') {
+          this.router.navigate(['/amul/manager']);
+        } else if (res.user.businessUnit === 'amul') {
+          this.router.navigate(['/amul/billing']);
         } else {
           this.router.navigate(['/pos/billing']);
         }

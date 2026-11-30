@@ -1,0 +1,36 @@
+const express = require('express');
+const authMiddleware = require('../middleware/authMiddleware');
+const amulManagerMiddleware = require('../middleware/amulManagerMiddleware');
+const businessUnitMiddleware = require('../middleware/businessUnitMiddleware');
+const {
+  getProducts,
+  getProductByBarcode,
+  createProduct,
+  updateProduct,
+  createPurchase,
+  createStockAdjustment,
+  createSale,
+  getSales,
+  getReport,
+  getTodaySales,
+  getInventorySummary,
+  getMovements
+} = require('../controllers/amulController');
+
+const router = express.Router();
+
+router.use(authMiddleware, businessUnitMiddleware('amul'));
+router.get('/products/barcode/:barcode', getProductByBarcode);
+router.get('/products', getProducts);
+router.post('/products', amulManagerMiddleware, createProduct);
+router.put('/products/:id', amulManagerMiddleware, updateProduct);
+router.post('/purchases', amulManagerMiddleware, createPurchase);
+router.post('/inventory/adjustments', amulManagerMiddleware, createStockAdjustment);
+router.get('/inventory/summary', amulManagerMiddleware, getInventorySummary);
+router.get('/movements', amulManagerMiddleware, getMovements);
+router.post('/sales', createSale);
+router.get('/sales/today', getTodaySales);
+router.get('/sales', amulManagerMiddleware, getSales);
+router.get('/reports', amulManagerMiddleware, getReport);
+
+module.exports = router;

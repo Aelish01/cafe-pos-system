@@ -25,7 +25,12 @@ exports.login = async (req, res) => {
         }
 
         const token = jwt.sign(
-            { id: user._id, role: user.role },
+            {
+                id: user._id,
+                role: user.role,
+                businessUnit: user.role === 'admin' ? 'both' :
+                    user.role === 'amulAdmin' ? 'amul' : user.businessUnit || 'cafe'
+            },
             process.env.JWT_SECRET,
             { expiresIn: '1d' }
         );
@@ -36,7 +41,9 @@ exports.login = async (req, res) => {
                 id: user._id,
                 name: user.name,
                 username: user.username,
-                role: user.role
+                role: user.role,
+                businessUnit: user.role === 'admin' ? 'both' :
+                    user.role === 'amulAdmin' ? 'amul' : user.businessUnit || 'cafe'
             }
         });
     } catch (err) {

@@ -1,0 +1,73 @@
+<div class="amul-page-heading">
+  <div>
+    <h1>Today's Sales</h1>
+    <p>Daily Amul billing summary and completed invoices · {{ summary?.date || 'Loading date...' }}</p>
+  </div>
+  <div class="amul-actions">
+    <button type="button" class="amul-button secondary" (click)="loadSales()" [disabled]="loading">
+      {{ loading ? 'Refreshing...' : 'Refresh' }}
+    </button>
+    <a class="amul-button" routerLink="/amul/billing">Go to billing</a>
+  </div>
+</div>
+
+<div *ngIf="loading && !summary" class="amul-empty">Loading today's sales...</div>
+<ng-container *ngIf="summary">
+  <div class="amul-grid stats amul-today-summary">
+    <article class="amul-card amul-stat">
+      <p class="label">Total sales</p>
+      <p class="value">₹{{ summary.totalSales.toFixed(2) }}</p>
+      <p class="hint">Successful sales today</p>
+    </article>
+    <article class="amul-card amul-stat">
+      <p class="label">Bills completed</p>
+      <p class="value">{{ summary.totalBills }}</p>
+      <p class="hint">Invoices issued today</p>
+    </article>
+    <article class="amul-card amul-stat">
+      <p class="label">Products sold</p>
+      <p class="value">{{ summary.productsSold }}</p>
+      <p class="hint">Total units sold today</p>
+    </article>
+  </div>
+
+  <section class="amul-panel">
+    <div class="amul-page-heading">
+      <div>
+        <h2>Today's invoices</h2>
+        <p>{{ summary.sales.length }} bill{{ summary.sales.length === 1 ? '' : 's' }} · {{ summary.date }}</p>
+      </div>
+    </div>
+    <div *ngIf="summary.sales.length === 0" class="amul-empty">
+      No Amul sales recorded today. Completed bills will appear here.
+    </div>
+    <div class="amul-table-wrap" *ngIf="summary.sales.length">
+      <table class="amul-table">
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Time</th>
+            <th>Items</th>
+            <th>Payment</th>
+            <th>Status</th>
+            <th class="right">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let sale of summary.sales">
+            <td><strong>{{ sale.invoiceNumber }}</strong></td>
+            <td>{{ sale.createdAt | date:'shortTime' }}</td>
+            <td>
+              <span *ngFor="let item of sale.items; let last = last">
+                {{ item.name }} × {{ item.quantity }}{{ last ? '' : ', ' }}
+              </span>
+            </td>
+            <td>{{ sale.paymentMethod | uppercase }}</td>
+            <td><span class="amul-badge">{{ sale.paymentStatus | titlecase }}</span></td>
+            <td class="right"><strong>₹{{ sale.totalAmount.toFixed(2) }}</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</ng-container>

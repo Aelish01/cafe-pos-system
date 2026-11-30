@@ -1,0 +1,200 @@
+<div class="amul-page-heading">
+  <div>
+    <span class="amul-eyebrow">CATALOGUE · BARCODE MANAGEMENT</span>
+    <h1>Products</h1>
+    <p>Register each product once, then scan its barcode for billing and stock receiving.</p>
+  </div>
+  <button type="button" class="amul-button" (click)="openAddProduct()">
+    <span class="material-icons" aria-hidden="true">add</span>
+    Add Product
+  </button>
+</div>
+
+<section class="amul-panel amul-product-tools">
+  <label class="amul-search-field">
+    <span class="material-icons" aria-hidden="true">search</span>
+    <input [value]="searchText" (input)="searchText = $any($event.target).value"
+      placeholder="Search product name or barcode..." aria-label="Search product name or barcode">
+  </label>
+  <label class="amul-field">
+    Stock status
+    <select [value]="stockFilter" (change)="stockFilter = $any($event.target).value">
+      <option value="all">All products</option>
+      <option value="available">Available stock</option>
+      <option value="low">Low stock</option>
+      <option value="out">Out of stock</option>
+    </select>
+  </label>
+  <label class="amul-field">
+    Sort products
+    <select [value]="sortBy" (change)="sortBy = $any($event.target).value">
+      <option value="name">Product name</option>
+      <option value="sold-high">Highest selling quantity</option>
+      <option value="sold-low">Lowest selling quantity</option>
+      <option value="stock-high">Highest remaining stock</option>
+      <option value="stock-low">Lowest remaining stock</option>
+    </select>
+  </label>
+</section>
+
+<section class="amul-panel amul-product-table-panel">
+  <div class="amul-section-heading">
+    <div>
+      <h2>Product catalogue <span class="amul-badge">{{ visibleProducts.length }}</span></h2>
+      <p>Available stock is updated automatically after each completed sale or stock entry.</p>
+    </div>
+    <button type="button" class="amul-button secondary" (click)="loadProducts()" [disabled]="loading">
+      {{ loading ? 'Refreshing...' : 'Refresh' }}
+    </button>
+  </div>
+  <div *ngIf="loading" class="amul-empty">Loading product catalogue and stock totals...</div>
+  <div *ngIf="!loading && !visibleProducts.length" class="amul-empty">
+    {{ products.length ? 'No products match these filters.' : 'No products registered. Add the first product to begin.' }}
+  </div>
+  <div class="amul-table-wrap" *ngIf="!loading && visibleProducts.length">
+    <table class="amul-table amul-products-table">
+      <thead>
+        <tr>
+          <th>Product name</th>
+          <th>Barcode</th>
+          <th>Selling price</th>
+          <th>Total stock added</th>
+          <th>Sold quantity</th>
+          <th>Remaining</th>
+          <th>Stock status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let product of visibleProducts">
+          <td><strong>{{ product.name }}</strong><div class="amul-muted">{{ product.category }}</div></td>
+          <td class="amul-barcode-cell">{{ product.barcode }}</td>
+          <td>₹{{ product.sellingPrice.toFixed(2) }}</td>
+          <td>{{ inventoryFor(product)?.purchasedQuantity || 0 }}</td>
+          <td>{{ inventoryFor(product)?.soldQuantity || 0 }}</td>
+          <td><strong>{{ product.currentStock }}</strong></td>
+          <td>
+            <span class="amul-badge danger" *ngIf="!product.isActive">Inactive</span>
+            <span class="amul-badge danger" *ngIf="product.isActive && product.currentStock === 0">Out of stock</span>
+            <span class="amul-badge warning" *ngIf="product.isActive && product.currentStock > 0 && product.currentStock <= product.minStock">Low stock</span>
+            <span class="amul-badge" *ngIf="product.isActive && product.currentStock > product.minStock">Available</span>
+          </td>
+          <td><button type="button" class="amul-button secondary" (click)="editProduct(product)">Edit</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="amul-modal-backdrop" *ngIf="showProductModal" (click)="closeProductModal()">
+  <section class="amul-product-modal" role="dialog" aria-modal="true"
+    [attr.aria-label]="editingId ? 'Edit product' : 'Add product'"
+    (click)="$event.stopPropagation()">
+    <div class="amul-modal-heading">
+      <div>
+        <span class="amul-eyebrow">{{ editingId ? 'PRODUCT DETAILS' : 'NEW PRODUCT' }}</span>
+        <h2>{{ editingId ? 'Edit product' : 'Add Product' }}</h2>
+        <p>Use a USB keyboard-wedge scanner; press Enter after the scan.</p>
+      </div>
+      <button type="button" class="amul-modal-close" aria-label="Close dialog" (click)="closeProductModal()">×</button>
+    </div>
+
+    <label class="amul-scanner-label" for="amul-product-barcode">Barcode / EAN</label>
+    <div class="amul-scanner">
+      <span class="material-icons" aria-hidden="true">qr_code_scanner</span>
+      <input #barcodeInput id="amul-product-barcode" [formControl]="form.controls.barcode"
+        (keydown.enter)="checkScannedBarcode($event)"
+        placeholder="Click here and scan or type barcode" autocomplete="off"
+        autocapitalize="off" spellcheck="false" [disabled]="barcodeLookupLoading || saving">
+      <span class="amul-scanner-key">ENTER</span>
+    </div>
+    <div *ngIf="barcodeLookupLoading" class="amul-empty amul-scan-message">Checking registered barcode...</div>
+    <div *ngIf="barcodeLookupMessage" class="amul-scan-message"
+      [class.success]="matchedBarcodeProduct" [class.unknown]="!matchedBarcodeProduct">
+      {{ barcodeLookupMessage }}
+    </div>
+
+    <section *ngIf="matchedBarcodeProduct" class="amul-existing-product">
+      <div class="amul-existing-product-summary">
+        <span class="material-icons" aria-hidden="true">inventory_2</span>
+        <div>
+          <strong>{{ matchedBarcodeProduct.name }}</strong>
+          <span>{{ matchedBarcodeProduct.barcode }} · ₹{{ matchedBarcodeProduct.sellingPrice.toFixed(2) }}</span>
+          <span>{{ matchedBarcodeProduct.currentStock }} units currently available</span>
+        </div>
+      </div>
+      <div *ngIf="!matchedBarcodeProduct.isActive" class="amul-alert">
+        This product is inactive. Edit it to reactivate it before receiving stock or billing.
+      </div>
+      <div *ngIf="matchedBarcodeProduct.isActive">
+      <form [formGroup]="receiveForm" (ngSubmit)="receiveMatchedStock()">
+        <div class="amul-form-grid">
+          <label class="amul-field">
+            Quantity received
+            <input type="number" formControlName="quantity" min="1" step="1" placeholder="e.g. 24">
+          </label>
+          <label class="amul-field">
+            Purchase price per unit (₹)
+            <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" placeholder="e.g. 25.00">
+          </label>
+          <label class="amul-field wide">
+            Expiry date (optional)
+            <input type="date" formControlName="expiryDate">
+          </label>
+        </div>
+        <div *ngIf="formError" class="amul-error">{{ formError }}</div>
+        <div class="amul-form-actions">
+          <button type="submit" class="amul-button" [disabled]="receiveForm.invalid || saving">
+            {{ saving ? 'Updating stock...' : 'Add stock to existing product' }}
+          </button>
+        </div>
+      </form>
+      </div>
+      <div class="amul-form-actions" *ngIf="!matchedBarcodeProduct.isActive">
+        <button type="button" class="amul-button" (click)="editProduct(matchedBarcodeProduct)">Edit and reactivate</button>
+      </div>
+    </section>
+
+    <form *ngIf="!matchedBarcodeProduct" [formGroup]="form" (ngSubmit)="saveProduct()">
+      <div class="amul-form-grid">
+        <label class="amul-field">
+          Product name
+          <input formControlName="name" placeholder="e.g. Amul Gold Milk 500 ml">
+        </label>
+        <label class="amul-field">
+          Category
+          <select formControlName="category">
+            <option *ngFor="let category of categories" [value]="category">{{ category }}</option>
+          </select>
+        </label>
+        <label class="amul-field">
+          Selling price (₹)
+          <input type="number" formControlName="sellingPrice" min="0.01" step="0.01" placeholder="e.g. 34">
+        </label>
+        <label class="amul-field">
+          Purchase price (₹) <small>Optional</small>
+          <input type="number" formControlName="purchasePrice" min="0" step="0.01" placeholder="Optional">
+        </label>
+        <label class="amul-field">
+          Opening quantity
+          <input type="number" formControlName="initialQuantity" min="0" step="1" placeholder="e.g. 24">
+        </label>
+        <label class="amul-field">
+          Minimum stock alert
+          <input type="number" formControlName="minStock" min="0" step="1" placeholder="e.g. 10">
+        </label>
+        <label class="amul-field wide">
+          Expiry date (optional)
+          <input type="date" formControlName="expiryDate">
+        </label>
+      </div>
+      <div *ngIf="formError" class="amul-error">{{ formError }}</div>
+      <div class="amul-form-actions">
+        <button type="submit" class="amul-button" [disabled]="form.invalid || saving || barcodeLookupLoading">
+          {{ saving ? 'Saving...' : editingId ? 'Save changes' : 'Register product' }}
+        </button>
+        <button type="button" class="amul-button secondary" (click)="closeProductModal()" [disabled]="saving">Cancel</button>
+      </div>
+    </form>
+  </section>
+</div>

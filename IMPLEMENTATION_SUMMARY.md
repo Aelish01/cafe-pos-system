@@ -212,3 +212,41 @@ db.users.insertOne({
 - Print functionality uses browser print dialog
 - Admin sidebar consistent across all admin pages
 - Responsive design for mobile/tablet support
+
+## Amul Parlour POS and Inventory
+
+The Amul POS is available at `/amul` and is separate from the existing Cafe menu and billing routes. It uses a shared responsive sidebar and dashboard shell while retaining direct routes for each workflow:
+
+- `/amul/manager` - unified overview with active product count, available units, today's sales and sold quantity, low/out-of-stock counts, stock receiving and per-product reorder suggestions
+- `/amul/billing` - barcode-first sales, manual product search, duplicate scan quantity increments, cart, discounts, payment method and 80 mm receipt printing
+- `/amul/today-sales` - separate daily sales summary and invoice list; sellers see their own sales and administrators see all sellers' sales
+- `/amul/products` - Amul Manager/admin product catalogue, search and stock filters, barcode uniqueness lookup, product edit, opening stock and stock/sales sorting
+- `/amul/inventory` - searchable stock receiving, signed stock adjustments and dated movement history (opening, purchase, sale and adjustment)
+- `/amul/reports` - Amul Manager/admin daily, weekly and monthly sales, custom date ranges, CSV invoice export, product-wise sales and remaining stock
+- `/amul/scanner-test` - verify USB keyboard-style scanner input and barcode registration
+
+### Setup and deployment
+
+1. Deploy the updated `backend` to the existing API service. Keep the existing `MONGO_URI` and `JWT_SECRET` environment variables configured.
+2. Deploy the updated Angular `frontend` so the new `/amul` routes are available. The Amul service currently uses the same Render API root as the rest of the application.
+3. MongoDB creates the Amul collections and barcode unique index automatically when the models are first used. No product seed data or data migration is required; existing products, invoices and stock movement records are retained. The unique barcode index remains the source of truth. Product creation with opening stock writes the product and opening movement in one transaction; scanning an existing barcode opens the receive-stock flow rather than creating a duplicate.
+4. Sales and purchase stock updates use MongoDB transactions. MongoDB Atlas supports this; a self-hosted MongoDB server must run as a replica set. The API returns a setup error if transactions are unavailable.
+5. In **Admin → User Management → Add User**, create an **Amul Manager** with a username, name and password. The manager is restricted to Amul, lands on `/amul/manager` after login, and can manage products, receive stock, view stock history and reports, and see all Amul sellers' daily sales. To create or reset a manager from the backend, set `AMUL_MANAGER_USERNAME`, `AMUL_MANAGER_PASSWORD` (minimum 8 characters), and optionally `AMUL_MANAGER_NAME`, then run `node seedAmulManager.js` from the backend folder. The script hashes the password, creates the Amul Manager account or updates only an existing Amul Manager with that username, and refuses to modify accounts with other roles. Create an Amul billing seller by selecting **Seller** and **Amul Parlour POS only** under POS Access, or run `node seedAmul.js` from the backend folder. The seller seed defaults to username `Amul` and password `Amul@123`; optionally override these with `AMUL_SELLER_USERNAME`, `AMUL_SELLER_PASSWORD` (minimum 8 characters), and `AMUL_SELLER_NAME` in the backend environment. It hashes the password without printing it; rerunning resets the password and reactivates an existing Amul seller, but refuses to modify a Cafe or admin account. Existing seller records default to **Cafe POS only**; the `seller1` seed account is explicitly Cafe-only. Amul sellers can bill and view their own daily sales but cannot access Cafe screens/API or Amul management. Cafe sellers cannot access Amul screens/API. Administrators retain access to both.
+
+### Brontix X1 scanner setup and testing
+
+1. Connect the Brontix X1 to the POS computer using USB and allow the operating system to recognize it as a keyboard (USB HID mode).
+2. Confirm that the scanner sends an Enter key after each barcode. No browser permission, SDK, or direct hardware API is needed.
+3. Open **Amul POS → Scanner Test**, click the scan field if necessary, then scan a product. The screen displays the received code and whether it is registered, and restores input focus after each scan.
+4. Register unlisted products in Product Management by scanning their actual pack barcode into the barcode field, completing product details, then saving. The system does not pre-fill or invent product barcodes.
+5. In Amul Billing, scan registered products to add them to the cart. Repeated scans increment quantity; unregistered codes and insufficient stock are reported without completing the sale.
+
+### Payments and checks
+
+- Cash, UPI and Card are recorded as payment methods. The system does not process UPI/card payments or store payment credentials; confirm an external UPI/card payment before completing the sale.
+- A successful sale is stored with a unique invoice number, payment method/status, product and price snapshots, and stock movements. Sale creation and stock reduction commit together.
+- Authenticated sellers can view their own Amul sales total, completed bill count, units sold and invoice list for today. Amul Managers and administrators can view all sellers' daily sales and weekly/monthly reports.
+- Reorder suggestions top each active product up to its configured minimum stock (`max(minimum stock - current stock, 0)`). Set minimum stock in Product Management; adjust it to reflect supplier lead time and expected demand.
+- Suggested verification: register a product, receive stock, scan it repeatedly, test a discount and each payment method, complete a sale, print at 80 mm, then verify the stock movement and daily/weekly/monthly reports. Try an unknown barcode and a quantity above stock to confirm those sales are blocked.
+- To correct physical stock, use **Inventory → Adjust stock** with a signed whole-number quantity and a reason. Reductions that would make stock negative are rejected; every accepted adjustment is transaction-safe and kept in the movement history.
+- Estimated gross profit uses each product's purchase price at sale time. Purchase entries update the product's latest purchase price; this is an estimate and does not include overhead or tax calculations.

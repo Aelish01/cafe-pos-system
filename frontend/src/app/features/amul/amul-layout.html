@@ -1,0 +1,53 @@
+<div class="amul-app">
+  <header class="amul-header">
+    <a class="amul-brand" routerLink="/amul/manager" aria-label="Amul Parlour dashboard">
+      <span class="amul-brand-mark">AM</span>
+      <span><strong>Amul Parlour</strong><small>POS & Inventory</small></span>
+    </a>
+    <div class="amul-header-user">
+      <span class="amul-user-avatar">{{ authService.getUser()?.name?.slice(0, 1) || 'U' }}</span>
+      <span class="amul-user-name">{{ authService.getUser()?.name }}</span>
+      <a *ngIf="authService.canAccessUnit('cafe')" class="amul-switch-unit" routerLink="/pos/billing">Cafe POS</a>
+      <button type="button" (click)="authService.logout()">Logout</button>
+    </div>
+  </header>
+  <div class="amul-workspace">
+    <aside class="amul-sidebar">
+      <span class="amul-sidebar-label">WORKSPACE</span>
+      <nav class="amul-nav" aria-label="Amul POS navigation">
+        <a *ngIf="authService.canManageAmul()" routerLink="/amul/manager" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+          <span class="material-icons" aria-hidden="true">space_dashboard</span>Dashboard
+        </a>
+        <a routerLink="/amul/billing" routerLinkActive="active">
+          <span class="material-icons" aria-hidden="true">point_of_sale</span>POS / Billing
+        </a>
+        <ng-container *ngIf="authService.canManageAmul()">
+          <span class="amul-sidebar-label section">MANAGEMENT</span>
+          <a routerLink="/amul/products" routerLinkActive="active">
+            <span class="material-icons" aria-hidden="true">inventory_2</span>Products & Barcode
+          </a>
+          <a routerLink="/amul/inventory" routerLinkActive="active">
+            <span class="material-icons" aria-hidden="true">warehouse</span>Inventory / Stock
+          </a>
+          <a routerLink="/amul/reports" routerLinkActive="active">
+            <span class="material-icons" aria-hidden="true">query_stats</span>Sales Reports
+          </a>
+        </ng-container>
+        <span class="amul-sidebar-label section">ACTIVITY</span>
+        <a routerLink="/amul/today-sales" routerLinkActive="active">
+          <span class="material-icons" aria-hidden="true">receipt_long</span>Today's Bills
+        </a>
+        <a routerLink="/amul/scanner-test" routerLinkActive="active">
+          <span class="material-icons" aria-hidden="true">qr_code_scanner</span>Scanner Test
+        </a>
+      </nav>
+      <div class="amul-sidebar-footer">
+        <span class="amul-status-dot"></span>
+        Inventory is live
+      </div>
+    </aside>
+    <main class="amul-content">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+</div>

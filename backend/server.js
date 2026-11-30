@@ -39,12 +39,14 @@ const authRoutes = require('./routes/authRoutes');
 const menuRoutes = require('./routes/menuRoutes');
 const billRoutes = require('./routes/billRoutes');
 const userRoutes = require('./routes/userRoutes');
+const amulRoutes = require('./routes/amulRoutes');
 
 // API Endpoints
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/bills', billRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/amul', amulRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {

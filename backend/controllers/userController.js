@@ -13,6 +13,8 @@ exports.getAllUsers = async (req, res) => {
 exports.createUser = async (req, res) => {
   try {
     const { username, password, name, role } = req.body;
+    const businessUnit = role === 'admin' ? 'both' :
+      role === 'amulAdmin' ? 'amul' : req.body.businessUnit ?? 'cafe';
     
     // Validate required fields
     if (!username || !password || !name || !role) {
@@ -20,8 +22,13 @@ exports.createUser = async (req, res) => {
     }
     
     // Validate role
-    if (!['admin', 'seller'].includes(role)) {
-      return res.status(400).json({ message: 'Role must be either admin or seller' });
+    if (!['admin', 'seller', 'amulAdmin'].includes(role)) {
+      return res.status(400).json({ message: 'Role must be admin, seller, or amulAdmin' });
+    }
+    if (!['cafe', 'amul', 'both'].includes(businessUnit) ||
+        (role === 'seller' && businessUnit === 'both') ||
+        (role === 'amulAdmin' && businessUnit !== 'amul')) {
+      return res.status(400).json({ message: 'Seller access must be either cafe or amul' });
     }
     
     // Validate password length
@@ -34,7 +41,8 @@ exports.createUser = async (req, res) => {
       username,
       password: hashedPassword,
       name,
-      role
+      role,
+      businessUnit
     });
     await user.save();
     const userResponse = user.toObject();
@@ -51,6 +59,8 @@ exports.createUser = async (req, res) => {
 exports.updateUser = async (req, res) => {
   try {
     const { name, role } = req.body;
+    const businessUnit = role === 'admin' ? 'both' :
+      role === 'amulAdmin' ? 'amul' : req.body.businessUnit ?? 'cafe';
     
     // Validate required fields
     if (!name || !role) {
@@ -58,13 +68,18 @@ exports.updateUser = async (req, res) => {
     }
     
     // Validate role
-    if (!['admin', 'seller'].includes(role)) {
-      return res.status(400).json({ message: 'Role must be either admin or seller' });
+    if (!['admin', 'seller', 'amulAdmin'].includes(role)) {
+      return res.status(400).json({ message: 'Role must be admin, seller, or amulAdmin' });
+    }
+    if (!['cafe', 'amul', 'both'].includes(businessUnit) ||
+        (role === 'seller' && businessUnit === 'both') ||
+        (role === 'amulAdmin' && businessUnit !== 'amul')) {
+      return res.status(400).json({ message: 'Seller access must be either cafe or amul' });
     }
     
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { name, role },
+      { name, role, businessUnit },
       { new: true, runValidators: true }
     ).select('-password');
     

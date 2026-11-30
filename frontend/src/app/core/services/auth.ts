@@ -3,15 +3,30 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 
+export type BusinessUnit = 'cafe' | 'amul' | 'both';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  username: string;
+  role: 'admin' | 'seller' | 'amulAdmin';
+  businessUnit: BusinessUnit;
+}
+
+interface LoginResponse {
+  token: string;
+  user: AuthUser;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly API = 'https://cafe-pos-system-9ptq.onrender.com/api';
+  private readonly API = 'http://localhost:5000/api';
 
   constructor(private http: HttpClient, private router: Router) {}
 
-  login(username: string, password: string): Observable<any> {
-    return this.http.post(`${this.API}/auth/login`, { username, password }).pipe(
-      tap((response: any) => {
+  login(username: string, password: string): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(`${this.API}/auth/login`, { username, password }).pipe(
+      tap(response => {
         localStorage.setItem('token', response.token);
         localStorage.setItem('user', JSON.stringify(response.user));
       })
@@ -28,9 +43,17 @@ export class AuthService {
     return localStorage.getItem('token');
   }
 
-  getUser(): any {
+  getUser(): AuthUser | null {
     const user = localStorage.getItem('user');
-    return user ? JSON.parse(user) : null;
+    if (!user) return null;
+    const parsed = JSON.parse(user) as Partial<AuthUser>;
+    return {
+      id: parsed.id || '',
+      name: parsed.name || '',
+      username: parsed.username || '',
+      role: parsed.role || 'seller',
+      businessUnit: parsed.businessUnit || 'cafe'
+    };
   }
 
   isLoggedIn(): boolean {
@@ -40,5 +63,25 @@ export class AuthService {
   isAdmin(): boolean {
     const user = this.getUser();
     return user?.role === 'admin';
+  }
+
+  canAccessUnit(unit: 'cafe' | 'amul'): boolean {
+    const user = this.getUser();
+    return user?.role === 'admin' ||
+      (unit === 'amul' && user?.role === 'amulAdmin') ||
+      user?.businessUnit === 'both' ||
+      user?.businessUnit === unit;
+  }
+
+  canManageAmul(): boolean {
+    const user = this.getUser();
+    return user?.role === 'admin' || user?.role === 'amulAdmin';
+  }
+
+  getHomePath(): string {
+    const user = this.getUser();
+    if (user?.role === 'admin') return '/admin/dashboard';
+    if (user?.role === 'amulAdmin') return '/amul/manager';
+    return user?.businessUnit === 'amul' ? '/amul/billing' : '/pos/billing';
   }
 }

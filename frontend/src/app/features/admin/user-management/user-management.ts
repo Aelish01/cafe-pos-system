@@ -45,10 +45,20 @@ import { AuthService } from '../../../core/services/auth';
         </mat-form-field>
         <mat-form-field appearance="outline" style="width:100%;margin-bottom:.75rem">
           <mat-label>Role</mat-label>
-          <mat-select formControlName="role" required>
+          <mat-select formControlName="role" required (selectionChange)="onRoleChange($event.value)">
             <mat-option value="seller">Seller</mat-option>
+            <mat-option value="amulAdmin">Amul Manager</mat-option>
             <mat-option value="admin">Admin</mat-option>
           </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" style="width:100%;margin-bottom:.75rem"
+          *ngIf="form.get('role')?.value === 'seller'">
+          <mat-label>POS Access</mat-label>
+          <mat-select formControlName="businessUnit" required>
+            <mat-option value="cafe">Cafe POS only</mat-option>
+            <mat-option value="amul">Amul Parlour POS only</mat-option>
+          </mat-select>
+          <mat-hint>This seller can access only the selected business.</mat-hint>
         </mat-form-field>
       </form>
     </mat-dialog-content>
@@ -71,16 +81,28 @@ export class UserDialog {
       username: [this.data?.username || '', Validators.required],
       name:     [this.data?.name || '',     Validators.required],
       password: ['', this.data ? [] : [Validators.required]],
-      role:     [this.data?.role || 'seller', Validators.required]
+      role:     [this.data?.role || 'seller', Validators.required],
+      businessUnit: [this.data?.businessUnit || 'cafe', Validators.required]
     });
+  }
+
+  onRoleChange(role: 'admin' | 'seller' | 'amulAdmin'): void {
+    this.form.controls['businessUnit'].setValue(
+      role === 'admin' ? 'both' : role === 'amulAdmin' ? 'amul' : 'cafe'
+    );
   }
 
   save() {
     if (this.form.invalid) return;
+    const businessUnit = this.form.value.role === 'admin'
+      ? 'both'
+      : this.form.value.role === 'amulAdmin' ? 'amul' : this.form.value.businessUnit;
     const payload = this.data
-      ? { name: this.form.value.name, role: this.form.value.role }
-      : this.form.value;
-    const op = this.data?._id ? this.userService.update(this.data._id, payload) : this.userService.create(this.form.value);
+      ? { name: this.form.value.name, role: this.form.value.role, businessUnit }
+      : { ...this.form.value, businessUnit };
+    const op = this.data?._id
+      ? this.userService.update(this.data._id, payload)
+      : this.userService.create(payload);
     op.subscribe({
       next: () => { this.snackBar.open('User saved!', 'Close', { duration: 2500 }); this.dialogRef.close(true); },
       error: (e) => this.snackBar.open(e.error?.message || 'Failed to save user', 'Close', { duration: 3000 })
@@ -146,7 +168,7 @@ export class UserManagement implements OnInit, OnDestroy {
   @ViewChild('sidenav') sidenav!: MatSidenav;
 
   users: User[] = [];
-  displayedColumns = ['username', 'name', 'role', 'isActive', 'actions'];
+  displayedColumns = ['username', 'name', 'role', 'businessUnit', 'isActive', 'actions'];
   loading = true;
   isMobile = false;
   private bpSub!: Subscription;
@@ -194,6 +216,12 @@ export class UserManagement implements OnInit, OnDestroy {
   openResetPasswordDialog(user: User) {
     const ref = this.dialog.open(ResetPasswordDialog, { width: '380px', maxWidth: '95vw', data: { id: user._id } });
     ref.afterClosed().subscribe(r => { if (r) this.loadUsers(); });
+  }
+
+  accessLabel(user: User): string {
+    if (user.role === 'admin' || user.businessUnit === 'both') return 'Cafe + Amul';
+    if (user.role === 'amulAdmin') return 'Amul Manager';
+    return user.businessUnit === 'amul' ? 'Amul POS' : 'Cafe POS';
   }
 
   toggleStatus(id: string) {

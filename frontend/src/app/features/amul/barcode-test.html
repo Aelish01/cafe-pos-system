@@ -1,0 +1,62 @@
+<div class="amul-page-heading">
+  <div>
+    <h1>Barcode Scanner Test</h1>
+    <p>Test your Brontix X1 USB scanner as a standard keyboard. Keep this page open while scanning.</p>
+  </div>
+  <span class="amul-badge">USB HID · No SDK</span>
+</div>
+
+<section class="amul-panel">
+  <div class="amul-scanner">
+    <!-- <span class="scanner-icon material-icons" aria-hidden="true">qr_code_scanner</span> -->
+    <input #scannerInput [formControl]="barcodeControl" (keydown.enter)="verifyBarcode($event)"
+      aria-label="Barcode scanner test input" placeholder="Scan any registered product barcode"
+      autocomplete="off" autocapitalize="off" spellcheck="false">
+    <span class="amul-muted">Ready</span>
+  </div>
+
+  <div *ngIf="loading" class="amul-empty" style="margin-top: 18px">Checking product catalogue...</div>
+  <div *ngIf="!loading && latestScan" class="amul-scanner-result" style="margin-top: 18px"
+    [class.success]="latestScan.product" [class.unknown]="!latestScan.product">
+    <span class="amul-badge" [class.danger]="!latestScan.product">
+      {{ latestScan.product ? 'Registered product' : 'Unknown barcode' }}
+    </span>
+    <h2 style="margin-bottom: 6px">{{ latestScan.product?.name || 'Barcode not found' }}</h2>
+    <p>Received barcode: <strong style="font-family: monospace">{{ latestScan.barcode }}</strong></p>
+    <p *ngIf="latestScan.product" class="amul-muted">
+      ₹{{ latestScan.product.sellingPrice.toFixed(2) }} · {{ latestScan.product.currentStock }} in stock · {{ latestScan.product.category }}
+    </p>
+    <p *ngIf="!latestScan.product" class="amul-muted">Register this exact barcode in Product Management to scan it at billing.</p>
+  </div>
+
+  <div class="amul-scanner-result" *ngIf="!latestScan && !loading" style="margin-top: 18px">
+    <strong>Scanner instructions</strong>
+    <ol>
+      <li>Connect the Brontix X1 reader to your computer's USB port.</li>
+      <li>Click the scan field above if it does not have focus.</li>
+      <li>Scan a product; the reader will type its barcode and send Enter.</li>
+      <li>This screen verifies registered products and automatically stays ready for the next scan.</li>
+    </ol>
+  </div>
+
+  <div class="amul-panel" style="margin-top: 20px; padding: 16px">
+    <h3>Recent scans</h3>
+    <div *ngIf="scans.length === 0" class="amul-muted">Scans appear here after the first barcode is read.</div>
+    <div class="amul-table-wrap" *ngIf="scans.length">
+      <table class="amul-table">
+        <thead><tr><th>Barcode</th><th>Result</th><th>Scanned</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let scan of scans">
+            <td style="font-family: monospace">{{ scan.barcode }}</td>
+            <td>
+              <span class="amul-badge" [class.danger]="!scan.product">
+                {{ scan.product?.name || 'Unknown' }}
+              </span>
+            </td>
+            <td>{{ scan.scannedAt | date:'shortTime' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

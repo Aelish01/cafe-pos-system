@@ -18,6 +18,7 @@ const seedSeller = async () => {
                 username: 'seller1',
                 password: hashedPassword,
                 role: 'seller',
+                businessUnit: 'cafe',
                 isActive: true
             });
             

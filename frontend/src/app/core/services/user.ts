@@ -1,18 +1,20 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { BusinessUnit } from './auth';
 
 export interface User {
   _id?: string;
   username: string;
   name: string;
-  role: 'admin' | 'seller';
+  role: 'admin' | 'seller' | 'amulAdmin';
+  businessUnit: BusinessUnit;
   isActive: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
 export class UserService {
-  private readonly API = 'https://cafe-pos-system-9ptq.onrender.com/api';
+  private readonly API = 'http://localhost:5000/api';
 
   constructor(private http: HttpClient) {}
 
@@ -20,11 +22,21 @@ export class UserService {
     return this.http.get<User[]>(`${this.API}/users`);
   }
 
-  create(user: any): Observable<User> {
+  create(user: {
+    username: string;
+    password: string;
+    name: string;
+    role: 'admin' | 'seller' | 'amulAdmin';
+    businessUnit: BusinessUnit;
+  }): Observable<User> {
     return this.http.post<User>(`${this.API}/users`, user);
   }
 
-  update(id: string, user: any): Observable<User> {
+  update(id: string, user: {
+    name: string;
+    role: 'admin' | 'seller' | 'amulAdmin';
+    businessUnit: BusinessUnit;
+  }): Observable<User> {
     return this.http.put<User>(`${this.API}/users/${id}`, user);
   }
 
