@@ -120,7 +120,7 @@ export type AmulProductUpdate = Omit<AmulProductInput, 'currentStock'>;
 
 @Injectable({ providedIn: 'root' })
 export class AmulService {
-  private readonly API = 'http://localhost:5000/api/amul';
+  private readonly API = 'https://cafe-pos-system-9ptq.onrender.com/api/amul';
 
   constructor(private http: HttpClient) {}
 
