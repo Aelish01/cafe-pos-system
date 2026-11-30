@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { getApiBaseUrl } from './api-url';
 
 export interface MenuItem {
   _id?: string;
@@ -15,7 +16,7 @@ export interface MenuItem {
 
 @Injectable({ providedIn: 'root' })
 export class MenuService {
-  private readonly API = 'https://cafe-pos-system-9ptq.onrender.com/api';
+  private readonly API = getApiBaseUrl();
 
   constructor(private http: HttpClient) {}
 

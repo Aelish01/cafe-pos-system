@@ -47,9 +47,12 @@
       <span>Getting the latest catalogue and stock.</span>
     </div>
     <div *ngIf="!loading && filteredProducts.length === 0" class="amul-empty amul-catalog-state">
-      <!-- <span class="material-icons" aria-hidden="true">{{ searchControl.value ? 'search_off' : 'inventory_2' }}</span> -->
-      <strong>{{ searchControl.value ? 'No matching products' : 'No products in stock' }}</strong>
-      <span>{{ searchControl.value ? 'Try another product name or barcode.' : 'Products with available stock will appear here.' }}</span>
+      <strong>{{ searchControl.value ? 'No matching products' : products.length ? 'No products in stock' : 'No products registered' }}</strong>
+      <span>{{ searchControl.value ? 'Try another product name or barcode.' : products.length ? 'Receive stock in Inventory to make products available for billing.' : 'Register products and receive stock before starting a bill.' }}</span>
+      <a *ngIf="authService.canManageAmul() && !searchControl.value && products.length === 0"
+        class="amul-button" routerLink="/amul/products">Add your first product</a>
+      <a *ngIf="authService.canManageAmul() && !searchControl.value && products.length > 0"
+        class="amul-button secondary" routerLink="/amul/inventory">Receive stock</a>
     </div>
     <div class="amul-products-list" *ngIf="!loading && filteredProducts.length">
       <article class="amul-card amul-product-card" *ngFor="let product of filteredProducts">

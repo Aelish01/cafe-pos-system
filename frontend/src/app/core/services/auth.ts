@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
+import { getApiBaseUrl } from './api-url';
 
 export type BusinessUnit = 'cafe' | 'amul' | 'both';
 
@@ -20,7 +21,7 @@ interface LoginResponse {
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly API = 'https://cafe-pos-system-9ptq.onrender.com/api';
+  private readonly API = getApiBaseUrl();
 
   constructor(private http: HttpClient, private router: Router) {}
 

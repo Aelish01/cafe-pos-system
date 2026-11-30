@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { getApiBaseUrl } from './api-url';
 
 export type PaymentMethod = 'cash' | 'online';
 
@@ -31,7 +32,7 @@ export interface CreateBillRequest {
 
 @Injectable({ providedIn: 'root' })
 export class BillService {
-  private readonly API = 'https://cafe-pos-system-9ptq.onrender.com/api';
+  private readonly API = getApiBaseUrl();
 
   constructor(private http: HttpClient) {}
 

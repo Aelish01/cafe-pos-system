@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { getApiBaseUrl } from './api-url';
 
 export const AMUL_CATEGORIES = [
   'Amul Gold Milk',
@@ -120,7 +121,7 @@ export type AmulProductUpdate = Omit<AmulProductInput, 'currentStock'>;
 
 @Injectable({ providedIn: 'root' })
 export class AmulService {
-  private readonly API = 'https://cafe-pos-system-9ptq.onrender.com/api/amul';
+  private readonly API = `${getApiBaseUrl()}/amul`;
 
   constructor(private http: HttpClient) {}
 

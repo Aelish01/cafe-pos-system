@@ -1,13 +1,15 @@
 import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AmulCartLine, AmulPaymentMethod, AmulProduct, AmulSale, AmulService } from '../../core/services/amul';
+import { AuthService } from '../../core/services/auth';
 
 @Component({
   selector: 'app-amul-billing',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule],
+  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule, RouterLink],
   templateUrl: './amul-billing.html'
 })
 export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
@@ -31,6 +33,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
 
   constructor(
     private amulService: AmulService,
+    public authService: AuthService,
     private snackBar: MatSnackBar,
     private cdr: ChangeDetectorRef
   ) {}
