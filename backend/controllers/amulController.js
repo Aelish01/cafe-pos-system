@@ -53,7 +53,15 @@ function movementResponse(movement) {
 
 function handleError(res, error, fallback = 'Unable to complete Amul request') {
   if (error?.code === 11000) {
-    return res.status(409).json({ message: 'A product with this barcode or invoice already exists' });
+    const duplicateField = getDuplicateKeyField(error);
+    const message = duplicateField === 'barcode'
+      ? 'A product with this barcode already exists'
+      : duplicateField === 'invoiceNumber'
+        ? 'This invoice number already exists'
+        : duplicateField
+          ? `A duplicate value conflicts with the unique ${duplicateField} field`
+          : 'A duplicate record conflicts with a unique database field';
+    return res.status(409).json({ message });
   }
   if (error instanceof mongoose.Error.ValidationError || error instanceof mongoose.Error.CastError) {
     return res.status(400).json({ message: error.message });
@@ -65,6 +73,10 @@ function handleError(res, error, fallback = 'Unable to complete Amul request') {
   }
   console.error('Amul API error:', error);
   return res.status(500).json({ message: fallback });
+}
+
+function getDuplicateKeyField(error) {
+  return Object.keys(error?.keyPattern || {})[0] || Object.keys(error?.keyValue || {})[0];
 }
 
 function validateProductFields(fields, partial = false) {
@@ -399,87 +411,100 @@ exports.createSale = async (req, res) => {
   try {
     session = await mongoose.startSession();
     let sale;
-    await session.withTransaction(async () => {
-      const ids = Array.from(quantities.keys());
-      const products = await AmulProduct.find({ _id: { $in: ids }, isActive: true }).session(session);
-      if (products.length !== ids.length) {
-        const foundIds = new Set(products.map(product => String(product._id)));
-        const missingId = ids.find(id => !foundIds.has(id));
-        const error = new Error(`Active Amul product ${missingId} not found`);
-        error.status = 400;
-        throw error;
-      }
+    let invoiceConflictRetries = 0;
+    while (true) {
+      try {
+        await session.withTransaction(async () => {
+          const ids = Array.from(quantities.keys());
+          const products = await AmulProduct.find({ _id: { $in: ids }, isActive: true }).session(session);
+          if (products.length !== ids.length) {
+            const foundIds = new Set(products.map(product => String(product._id)));
+            const missingId = ids.find(id => !foundIds.has(id));
+            const error = new Error(`Active Amul product ${missingId} not found`);
+            error.status = 400;
+            throw error;
+          }
 
-      const productById = new Map(products.map(product => [String(product._id), product]));
-      const lineItems = [];
-      let subtotalCents = 0;
-      let costCents = 0;
-      for (const [productId, quantity] of quantities) {
-        const product = productById.get(productId);
-        const unitPriceCents = Math.round(product.sellingPrice * 100);
-        const purchasePriceCents = Math.round(product.purchasePrice * 100);
-        const lineTotalCents = unitPriceCents * quantity;
-        subtotalCents += lineTotalCents;
-        costCents += purchasePriceCents * quantity;
-        lineItems.push({
-          productId: product._id,
-          name: product.name,
-          barcode: product.barcode,
-          quantity,
-          unitPrice: unitPriceCents / 100,
-          purchasePrice: purchasePriceCents / 100,
-          lineTotal: lineTotalCents / 100
+          const productById = new Map(products.map(product => [String(product._id), product]));
+          const lineItems = [];
+          let subtotalCents = 0;
+          let costCents = 0;
+          for (const [productId, quantity] of quantities) {
+            const product = productById.get(productId);
+            const unitPriceCents = Math.round(product.sellingPrice * 100);
+            const purchasePriceCents = Math.round(product.purchasePrice * 100);
+            const lineTotalCents = unitPriceCents * quantity;
+            subtotalCents += lineTotalCents;
+            costCents += purchasePriceCents * quantity;
+            lineItems.push({
+              productId: product._id,
+              name: product.name,
+              barcode: product.barcode,
+              quantity,
+              unitPrice: unitPriceCents / 100,
+              purchasePrice: purchasePriceCents / 100,
+              lineTotal: lineTotalCents / 100
+            });
+          }
+          const discountCents = Math.round(discountAmount * 100);
+          if (discountCents > subtotalCents) {
+            const error = new Error('discountAmount cannot exceed the sale subtotal');
+            error.status = 400;
+            throw error;
+          }
+
+          const saleId = new mongoose.Types.ObjectId();
+          const istDate = new Date(Date.now() + IST_OFFSET).toISOString().slice(0, 10).replace(/-/g, '');
+          const invoiceNumber = `AMUL-${istDate}-${new mongoose.Types.ObjectId().toString().toUpperCase()}`;
+          sale = new AmulSale({
+            _id: saleId,
+            invoiceNumber,
+            items: lineItems,
+            subtotal: subtotalCents / 100,
+            discountAmount: discountCents / 100,
+            totalAmount: (subtotalCents - discountCents) / 100,
+            grossProfit: (subtotalCents - costCents - discountCents) / 100,
+            paymentMethod,
+            paymentStatus: 'paid',
+            createdBy: req.user.id,
+            createdByName: req.user.name || ''
+          });
+
+          for (const item of lineItems) {
+            const product = await AmulProduct.findOneAndUpdate(
+              { _id: item.productId, isActive: true, currentStock: { $gte: item.quantity } },
+              { $inc: { currentStock: -item.quantity } },
+              { new: true, session }
+            );
+            if (!product) {
+              const error = new Error(`Insufficient stock for ${item.name}`);
+              error.status = 409;
+              throw error;
+            }
+            await AmulStockMovement.create([{
+              productId: item.productId,
+              productName: item.name,
+              barcode: item.barcode,
+              type: 'sale',
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              unitCost: item.purchasePrice,
+              referenceId: saleId,
+              createdBy: req.user.id,
+              createdByName: req.user.name || ''
+            }], { session });
+          }
+          await sale.save({ session });
         });
-      }
-      const discountCents = Math.round(discountAmount * 100);
-      if (discountCents > subtotalCents) {
-        const error = new Error('discountAmount cannot exceed the sale subtotal');
-        error.status = 400;
+        break;
+      } catch (error) {
+        if (error?.code === 11000 && getDuplicateKeyField(error) === 'invoiceNumber' && invoiceConflictRetries < 2) {
+          invoiceConflictRetries += 1;
+          continue;
+        }
         throw error;
       }
-
-      const saleId = new mongoose.Types.ObjectId();
-      const istDate = new Date(Date.now() + IST_OFFSET).toISOString().slice(0, 10).replace(/-/g, '');
-      sale = new AmulSale({
-        _id: saleId,
-        invoiceNumber: `AMUL-${istDate}-${saleId.toString().toUpperCase()}`,
-        items: lineItems,
-        subtotal: subtotalCents / 100,
-        discountAmount: discountCents / 100,
-        totalAmount: (subtotalCents - discountCents) / 100,
-        grossProfit: (subtotalCents - costCents - discountCents) / 100,
-        paymentMethod,
-        paymentStatus: 'paid',
-        createdBy: req.user.id,
-        createdByName: req.user.name || ''
-      });
-
-      for (const item of lineItems) {
-        const product = await AmulProduct.findOneAndUpdate(
-          { _id: item.productId, isActive: true, currentStock: { $gte: item.quantity } },
-          { $inc: { currentStock: -item.quantity } },
-          { new: true, session }
-        );
-        if (!product) {
-          const error = new Error(`Insufficient stock for ${item.name}`);
-          error.status = 409;
-          throw error;
-        }
-        await AmulStockMovement.create([{
-          productId: item.productId,
-          productName: item.name,
-          barcode: item.barcode,
-          type: 'sale',
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          unitCost: item.purchasePrice,
-          referenceId: saleId,
-          createdBy: req.user.id,
-          createdByName: req.user.name || ''
-        }], { session });
-      }
-      await sale.save({ session });
-    });
+    }
     res.status(201).json(sale);
   } catch (error) {
     if (error.status) return res.status(error.status).json({ message: error.message });

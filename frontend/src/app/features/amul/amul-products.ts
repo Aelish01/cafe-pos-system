@@ -375,7 +375,9 @@ export class AmulProducts implements OnInit {
       ? `Amul ${productName}`
       : productName;
     const packageSize = product.quantity?.trim();
-    const name = packageSize && !productName.toLocaleLowerCase().includes(packageSize.toLocaleLowerCase())
+    const normalizedName = productName.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    const normalizedPackageSize = packageSize?.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    const name = packageSize && normalizedPackageSize && !normalizedName.includes(normalizedPackageSize)
       ? `${brandedName} ${packageSize}`
       : brandedName;
     this.form.patchValue({
@@ -389,6 +391,7 @@ export class AmulProducts implements OnInit {
     const value = details.toLocaleLowerCase();
     if (value.includes('gold milk') || value.includes('amul gold')) return 'Amul Gold Milk';
     if (value.includes('taaza')) return 'Amul Taaza Milk';
+    if (value.includes('ghee') || value.includes('clarified-butter')) return 'Other Amul Products';
     if (value.includes('butter')) return 'Amul Butter';
     if (value.includes('cheese')) return 'Amul Cheese';
     if (value.includes('ice cream') || value.includes('ice-cream')) return 'Amul Ice Cream';
