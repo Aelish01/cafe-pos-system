@@ -5,6 +5,7 @@ const businessUnitMiddleware = require('../middleware/businessUnitMiddleware');
 const {
   getProducts,
   getProductByBarcode,
+  lookupExternalBarcode,
   createProduct,
   updateProduct,
   createPurchase,
@@ -20,6 +21,7 @@ const {
 const router = express.Router();
 
 router.use(authMiddleware, businessUnitMiddleware('amul'));
+router.get('/products/barcode/:barcode/external', lookupExternalBarcode);
 router.get('/products/barcode/:barcode', getProductByBarcode);
 router.get('/products', getProducts);
 router.post('/products', amulManagerMiddleware, createProduct);

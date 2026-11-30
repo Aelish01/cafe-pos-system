@@ -146,9 +146,9 @@ export class AmulService {
   }
 
   lookupExternalBarcode(barcode: string): Observable<ExternalBarcodeLookupResponse> {
-    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`;
-    const params = new HttpParams().set('fields', 'product_name,brands,categories_tags,quantity');
-    return this.http.get<ExternalBarcodeLookupResponse>(url, { params });
+    return this.http.get<ExternalBarcodeLookupResponse>(
+      `${this.API}/products/barcode/${encodeURIComponent(barcode)}/external`
+    );
   }
 
   createProduct(product: AmulProductCreate): Observable<AmulProduct> {

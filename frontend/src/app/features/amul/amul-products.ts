@@ -329,6 +329,12 @@ export class AmulProducts implements OnInit {
       /<!doctype html|<html|cannot (get|post|put)/i.test(error.error);
   }
 
+  private isAmulApiRouteMissing(error: HttpErrorResponse): boolean {
+    const body: unknown = error.error;
+    return typeof body === 'object' && body !== null && 'message' in body &&
+      typeof body.message === 'string' && body.message.startsWith('Amul API route not found:');
+  }
+
   private lookupExternalProduct(barcode: string): void {
     this.barcodeLookupLoading = true;
     this.barcodeLookupMessage = 'Not in your Amul catalogue. Searching Open Food Facts...';
@@ -347,10 +353,13 @@ export class AmulProducts implements OnInit {
         }
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (error: HttpErrorResponse) => {
         this.barcodeLookupLoading = false;
+        if (error.status === 404 && this.isAmulApiRouteMissing(error)) {
+          this.barcodeApiUnavailable = true;
+        }
         this.barcodeLookupMessage = this.barcodeApiUnavailable
-          ? 'External lookup is unavailable. Enter details manually; your Amul server API needs deployment before saving.'
+          ? 'External lookup route is not deployed on your Amul server. Enter details manually; deploy the latest backend before saving.'
           : 'External lookup is unavailable. The barcode is saved in the form; enter product details manually.';
         this.cdr.markForCheck();
       }

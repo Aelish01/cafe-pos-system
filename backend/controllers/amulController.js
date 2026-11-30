@@ -131,6 +131,53 @@ exports.getProductByBarcode = async (req, res) => {
   }
 };
 
+exports.lookupExternalBarcode = async (req, res) => {
+  const barcode = normalizeBarcode(req.params.barcode);
+  if (!barcode || barcode.length > 64) {
+    return res.status(400).json({ message: 'A valid barcode is required' });
+  }
+
+  const url = new URL(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`);
+  url.searchParams.set('fields', 'product_name,brands,categories_tags,quantity');
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'CafePOS/1.0 (Amul Parlour barcode lookup)'
+      },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) {
+      return res.status(502).json({ message: 'Open Food Facts lookup is temporarily unavailable' });
+    }
+
+    const data = await response.json();
+    const product = data?.status === 1 && data.product && typeof data.product === 'object'
+      ? data.product
+      : null;
+
+    res.json({
+      status: product ? 1 : 0,
+      product: product ? {
+        product_name: typeof product.product_name === 'string' ? product.product_name : undefined,
+        brands: typeof product.brands === 'string' ? product.brands : undefined,
+        categories_tags: Array.isArray(product.categories_tags)
+          ? product.categories_tags.filter(category => typeof category === 'string')
+          : undefined,
+        quantity: typeof product.quantity === 'string' ? product.quantity : undefined
+      } : undefined
+    });
+  } catch (error) {
+    const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    res.status(timedOut ? 504 : 502).json({
+      message: timedOut
+        ? 'Open Food Facts lookup timed out'
+        : 'Open Food Facts lookup is temporarily unavailable'
+    });
+  }
+};
+
 exports.createProduct = async (req, res) => {
   try {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
