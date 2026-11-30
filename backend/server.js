@@ -2,6 +2,8 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 require('dotenv').config();
+const AmulSale = require('./models/AmulSale');
+const cleanupLegacyAmulSaleIndex = require('./migrations/cleanupLegacyAmulSaleIndex');
 
 const app = express();
 
@@ -29,11 +31,6 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '2mb' }));
 
-// Database Connection
-mongoose.connect(process.env.MONGO_URI)
-    .then(() => console.log('MongoDB Connected Successfully...'))
-    .catch((err) => console.error('Database connection error:', err));
-
 // Routes Import
 const authRoutes = require('./routes/authRoutes');
 const menuRoutes = require('./routes/menuRoutes');
@@ -49,6 +46,23 @@ app.use('/api/users', userRoutes);
 app.use('/api/amul', amulRoutes);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-});
+
+async function startServer() {
+    try {
+        await mongoose.connect(process.env.MONGO_URI);
+        console.log('MongoDB Connected Successfully...');
+        const removedIndexes = await cleanupLegacyAmulSaleIndex(AmulSale);
+        if (removedIndexes.length) {
+            console.log(`Removed obsolete Amul sale indexes: ${removedIndexes.join(', ')}`);
+        }
+        app.listen(PORT, () => {
+            console.log(`Server is running on port ${PORT}`);
+        });
+    } catch (error) {
+        console.error('Database startup error:', error);
+        await mongoose.disconnect();
+        process.exitCode = 1;
+    }
+}
+
+startServer();

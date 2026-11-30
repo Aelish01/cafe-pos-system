@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const AmulProduct = require('../models/AmulProduct');
 const AmulSale = require('../models/AmulSale');
 const AmulStockMovement = require('../models/AmulStockMovement');
+const createAmulInvoiceNumber = require('../utils/createAmulInvoiceNumber');
 
 const CATEGORIES = new Set([
   'Amul Gold Milk',
@@ -454,8 +455,7 @@ exports.createSale = async (req, res) => {
           }
 
           const saleId = new mongoose.Types.ObjectId();
-          const istDate = new Date(Date.now() + IST_OFFSET).toISOString().slice(0, 10).replace(/-/g, '');
-          const invoiceNumber = `AMUL-${istDate}-${new mongoose.Types.ObjectId().toString().toUpperCase()}`;
+          const invoiceNumber = createAmulInvoiceNumber(saleId);
           sale = new AmulSale({
             _id: saleId,
             invoiceNumber,
