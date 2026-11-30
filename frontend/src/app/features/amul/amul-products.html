@@ -94,7 +94,7 @@
       <div>
         <span class="amul-eyebrow">{{ editingId ? 'PRODUCT DETAILS' : 'NEW PRODUCT' }}</span>
         <h2>{{ editingId ? 'Edit product' : 'Add Product' }}</h2>
-        <p>Use a USB keyboard-wedge scanner; press Enter after the scan.</p>
+          <p>Scan a barcode and press Enter. Unknown barcodes are also checked in Open Food Facts; verify any suggested details.</p>
       </div>
       <button type="button" class="amul-modal-close" aria-label="Close dialog" (click)="closeProductModal()">×</button>
     </div>
@@ -113,16 +113,26 @@
       [class.success]="matchedBarcodeProduct" [class.unknown]="!matchedBarcodeProduct">
       {{ barcodeLookupMessage }}
     </div>
+    <p *ngIf="barcodeLookupMessage && !matchedBarcodeProduct" class="amul-external-lookup-note">
+      Open Food Facts may not have every product and does not provide reliable local selling or purchase prices. Always verify the suggested name/category and enter prices yourself.
+    </p>
 
     <section *ngIf="matchedBarcodeProduct" class="amul-existing-product">
       <div class="amul-existing-product-summary">
         <span class="material-icons" aria-hidden="true">inventory_2</span>
         <div>
           <strong>{{ matchedBarcodeProduct.name }}</strong>
-          <span>{{ matchedBarcodeProduct.barcode }} · ₹{{ matchedBarcodeProduct.sellingPrice.toFixed(2) }}</span>
-          <span>{{ matchedBarcodeProduct.currentStock }} units currently available</span>
+          <span>Registered product found · details filled from this barcode</span>
         </div>
       </div>
+      <dl class="amul-autofilled-fields">
+        <div><dt>Product name</dt><dd>{{ form.controls.name.value }}</dd></div>
+        <div><dt>Barcode / EAN</dt><dd>{{ form.controls.barcode.value }}</dd></div>
+        <div><dt>Category</dt><dd>{{ form.controls.category.value }}</dd></div>
+        <div><dt>Selling price</dt><dd>₹{{ form.controls.sellingPrice.value.toFixed(2) }}</dd></div>
+        <div><dt>Purchase price</dt><dd>₹{{ form.controls.purchasePrice.value.toFixed(2) }}</dd></div>
+        <div><dt>Available stock</dt><dd>{{ matchedBarcodeProduct.currentStock }} units</dd></div>
+      </dl>
       <div *ngIf="!matchedBarcodeProduct.isActive" class="amul-alert">
         This product is inactive. Edit it to reactivate it before receiving stock or billing.
       </div>

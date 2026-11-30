@@ -113,6 +113,18 @@ export interface AmulInventorySummary {
   suggestedOrderQuantity: number;
 }
 
+export interface ExternalBarcodeProduct {
+  product_name?: string;
+  brands?: string;
+  categories_tags?: string[];
+  quantity?: string;
+}
+
+export interface ExternalBarcodeLookupResponse {
+  status?: number;
+  product?: ExternalBarcodeProduct;
+}
+
 export type AmulProductInput = Omit<AmulProduct, '_id' | 'createdAt'>;
 export type AmulProductCreate = Omit<AmulProductInput, 'currentStock' | 'isActive'> & {
   initialQuantity: number;
@@ -131,6 +143,12 @@ export class AmulService {
 
   getProductByBarcode(barcode: string): Observable<AmulProduct> {
     return this.http.get<AmulProduct>(`${this.API}/products/barcode/${encodeURIComponent(barcode)}`);
+  }
+
+  lookupExternalBarcode(barcode: string): Observable<ExternalBarcodeLookupResponse> {
+    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`;
+    const params = new HttpParams().set('fields', 'product_name,brands,categories_tags,quantity');
+    return this.http.get<ExternalBarcodeLookupResponse>(url, { params });
   }
 
   createProduct(product: AmulProductCreate): Observable<AmulProduct> {

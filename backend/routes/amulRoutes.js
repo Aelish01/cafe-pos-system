@@ -33,4 +33,8 @@ router.get('/sales/today', getTodaySales);
 router.get('/sales', amulManagerMiddleware, getSales);
 router.get('/reports', amulManagerMiddleware, getReport);
 
+router.use((req, res) => {
+  res.status(404).json({ message: `Amul API route not found: ${req.method} ${req.originalUrl}` });
+});
+
 module.exports = router;

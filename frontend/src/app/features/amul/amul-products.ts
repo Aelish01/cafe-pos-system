@@ -1,7 +1,8 @@
 import { ChangeDetectorRef, Component, ElementRef, inject, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { forkJoin, timeout } from 'rxjs';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import {
   AMUL_CATEGORIES,
@@ -10,7 +11,8 @@ import {
   AmulProduct,
   AmulProductCreate,
   AmulProductUpdate,
-  AmulService
+  AmulService,
+  ExternalBarcodeProduct
 } from '../../core/services/amul';
 
 type StockFilter = 'all' | 'available' | 'low' | 'out';
@@ -55,6 +57,7 @@ export class AmulProducts implements OnInit {
   formError = '';
   barcodeLookupMessage = '';
   barcodeLookupLoading = false;
+  barcodeApiUnavailable = false;
 
   constructor(
     private amulService: AmulService,
@@ -116,15 +119,46 @@ export class AmulProducts implements OnInit {
     this.matchedBarcodeProduct = null;
     this.formError = '';
     this.barcodeLookupMessage = '';
+    this.barcodeApiUnavailable = false;
     if (!barcode) return;
 
+    this.form.patchValue({
+      name: '',
+      purchasePrice: 0,
+      sellingPrice: 0,
+      initialQuantity: 0,
+      minStock: 0,
+      expiryDate: null,
+      category: AMUL_CATEGORIES[0],
+      isActive: true
+    });
     this.barcodeLookupLoading = true;
     this.amulService.getProductByBarcode(barcode).subscribe({
       next: product => {
         if (this.editingId === product._id) {
+          this.form.patchValue({
+            name: product.name,
+            barcode: product.barcode,
+            purchasePrice: product.purchasePrice,
+            sellingPrice: product.sellingPrice,
+            minStock: product.minStock,
+            expiryDate: product.expiryDate ? product.expiryDate.slice(0, 10) : null,
+            category: product.category,
+            isActive: product.isActive
+          });
           this.barcodeLookupMessage = 'This barcode belongs to the product you are editing.';
         } else {
           this.matchedBarcodeProduct = product;
+          this.form.patchValue({
+            name: product.name,
+            barcode: product.barcode,
+            purchasePrice: product.purchasePrice,
+            sellingPrice: product.sellingPrice,
+            minStock: product.minStock,
+            expiryDate: product.expiryDate ? product.expiryDate.slice(0, 10) : null,
+            category: product.category,
+            isActive: product.isActive
+          });
           this.receiveForm.reset({
             quantity: 1,
             purchasePrice: product.purchasePrice,
@@ -136,11 +170,17 @@ export class AmulProducts implements OnInit {
         this.cdr.markForCheck();
       },
       error: error => {
-        this.barcodeLookupLoading = false;
         if (error.status === 404) {
-          this.barcodeLookupMessage = 'Product Not Found. Complete the details below to register this barcode.';
+          if (this.isProductNotFound(error)) {
+            this.lookupExternalProduct(barcode);
+          } else {
+            this.barcodeApiUnavailable = true;
+            this.lookupExternalProduct(barcode);
+          }
         } else {
+          this.barcodeLookupLoading = false;
           this.formError = error.error?.message || 'Could not check this barcode.';
+          this.barcodeLookupMessage = 'The scanned barcode is kept. You can fill in the product details manually.';
         }
         this.cdr.markForCheck();
       }
@@ -227,7 +267,9 @@ export class AmulProducts implements OnInit {
       },
       error: error => {
         this.saving = false;
-        this.formError = error.error?.message || 'Could not save product.';
+        this.formError = this.isApiRouteMissing(error)
+          ? 'The Amul product API is missing on the server. Deploy the latest backend, then try again.'
+          : error.error?.message || 'Could not save product.';
         this.snackBar.open(this.formError, 'Close', { duration: 4500 });
         this.cdr.markForCheck();
       }
@@ -238,6 +280,7 @@ export class AmulProducts implements OnInit {
     this.editingId = null;
     this.formError = '';
     this.barcodeLookupMessage = '';
+    this.barcodeApiUnavailable = false;
     this.matchedBarcodeProduct = null;
     this.form.reset({
       name: '',
@@ -266,9 +309,85 @@ export class AmulProducts implements OnInit {
       },
       error: error => {
         this.loading = false;
-        this.snackBar.open(error.error?.message || 'Could not load products', 'Close', { duration: 4500 });
+        const message = this.isApiRouteMissing(error)
+          ? 'Amul product API is not deployed on the server. Deploy the latest backend.'
+          : error.error?.message || 'Could not load products';
+        this.snackBar.open(message, 'Close', { duration: 6000 });
         this.cdr.markForCheck();
       }
     });
+  }
+
+  private isProductNotFound(error: HttpErrorResponse): boolean {
+    const body: unknown = error.error;
+    return typeof body === 'object' && body !== null && 'message' in body &&
+      body.message === 'Product not found';
+  }
+
+  private isApiRouteMissing(error: HttpErrorResponse): boolean {
+    return error.status === 404 && typeof error.error === 'string' &&
+      /<!doctype html|<html|cannot (get|post|put)/i.test(error.error);
+  }
+
+  private lookupExternalProduct(barcode: string): void {
+    this.barcodeLookupLoading = true;
+    this.barcodeLookupMessage = 'Not in your Amul catalogue. Searching Open Food Facts...';
+    this.amulService.lookupExternalBarcode(barcode).pipe(timeout({ first: 8000 })).subscribe({
+      next: response => {
+        this.barcodeLookupLoading = false;
+        const externalProduct = response.status === 1 ? response.product : undefined;
+        if (externalProduct && this.applyExternalProductDetails(externalProduct)) {
+          this.barcodeLookupMessage = this.barcodeApiUnavailable
+            ? 'Product details found in Open Food Facts and filled in. Verify them; prices must be entered manually. Your Amul server API also needs deployment before saving.'
+            : 'Product details found in Open Food Facts and filled in. Verify them and enter selling/purchase prices before saving.';
+        } else {
+          this.barcodeLookupMessage = this.barcodeApiUnavailable
+            ? 'Product Not Found in either catalogue. Enter details manually; your Amul server API needs deployment before saving.'
+            : 'Product Not Found in either catalogue. Enter the product details manually.';
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.barcodeLookupLoading = false;
+        this.barcodeLookupMessage = this.barcodeApiUnavailable
+          ? 'External lookup is unavailable. Enter details manually; your Amul server API needs deployment before saving.'
+          : 'External lookup is unavailable. The barcode is saved in the form; enter product details manually.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  private applyExternalProductDetails(product: ExternalBarcodeProduct): boolean {
+    const productName = product.product_name?.trim();
+    if (!productName) return false;
+
+    const brands = product.brands?.split(',').map(brand => brand.trim()).filter(Boolean) || [];
+    const brandedName = brands.some(brand => /amul/i.test(brand)) && !/amul/i.test(productName)
+      ? `Amul ${productName}`
+      : productName;
+    const packageSize = product.quantity?.trim();
+    const name = packageSize && !productName.toLocaleLowerCase().includes(packageSize.toLocaleLowerCase())
+      ? `${brandedName} ${packageSize}`
+      : brandedName;
+    this.form.patchValue({
+      name,
+      category: this.getAmulCategory(`${name} ${product.categories_tags?.join(' ') || ''}`)
+    });
+    return true;
+  }
+
+  private getAmulCategory(details: string): AmulCategory {
+    const value = details.toLocaleLowerCase();
+    if (value.includes('gold milk') || value.includes('amul gold')) return 'Amul Gold Milk';
+    if (value.includes('taaza')) return 'Amul Taaza Milk';
+    if (value.includes('butter')) return 'Amul Butter';
+    if (value.includes('cheese')) return 'Amul Cheese';
+    if (value.includes('ice cream') || value.includes('ice-cream')) return 'Amul Ice Cream';
+    if (value.includes('paneer')) return 'Amul Paneer';
+    if (value.includes('curd') || value.includes('yogurt') || value.includes('dahi')) return 'Amul Curd';
+    if (value.includes('lassi')) return 'Amul Lassi';
+    if (value.includes('chocolate')) return 'Amul Chocolates';
+    if (value.includes('milk')) return 'Amul Gold Milk';
+    return 'Other Amul Products';
   }
 }

@@ -1619,6 +1619,13 @@ body {
   background: #fff4e2;
 }
 
+.amul-external-lookup-note {
+  margin: -7px 0 16px;
+  color: var(--amul-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .amul-existing-product {
   padding: 17px;
   border: 1px solid #dcebe0;
@@ -1651,6 +1658,35 @@ body {
 .amul-existing-product-summary span {
   color: var(--amul-muted);
   font-size: 12px;
+}
+
+.amul-autofilled-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.amul-autofilled-fields > div {
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #e6eee8;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.amul-autofilled-fields dt {
+  margin-bottom: 5px;
+  color: var(--amul-muted);
+  font-size: 10px;
+}
+
+.amul-autofilled-fields dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--amul-ink);
+  font-size: 13px;
+  font-weight: 750;
 }
 
 @media (max-width: 900px) {
@@ -1770,6 +1806,10 @@ body {
   }
 
   .amul-product-modal .amul-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .amul-autofilled-fields {
     grid-template-columns: 1fr;
   }
 
