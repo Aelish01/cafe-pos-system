@@ -1,13 +1,17 @@
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { AmulMovement, AmulProduct, AmulService } from '../../core/services/amul';
+
+type MovementFilter = 'all' | 'stock-in' | 'sale' | 'adjustment';
 
 @Component({
   selector: 'app-amul-inventory',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, MatSnackBarModule],
   templateUrl: './amul-inventory.html'
 })
 export class AmulInventory implements OnInit {
@@ -15,8 +19,7 @@ export class AmulInventory implements OnInit {
   readonly form = this.fb.group({
     productId: this.fb.nonNullable.control('', Validators.required),
     quantity: this.fb.nonNullable.control(1, [Validators.required, Validators.min(1)]),
-    purchasePrice: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0.01)]),
-    expiryDate: this.fb.control<string | null>(null)
+    purchasePrice: this.fb.control<number | null>(null, Validators.min(0.01))
   });
   readonly adjustmentForm = this.fb.group({
     productId: this.fb.nonNullable.control('', Validators.required),
@@ -27,9 +30,12 @@ export class AmulInventory implements OnInit {
     reason: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(200)])
   });
   readonly productSearch = new FormControl('', { nonNullable: true });
+  movementSearch = '';
+  movementFilter: MovementFilter = 'all';
   products: AmulProduct[] = [];
   movements: AmulMovement[] = [];
   loading = true;
+  loadError = '';
   saving = false;
 
   constructor(
@@ -44,20 +50,67 @@ export class AmulInventory implements OnInit {
 
   selectProduct(): void {
     const product = this.products.find(item => item._id === this.form.controls.productId.value);
-    if (product) this.form.controls.purchasePrice.setValue(product.purchasePrice);
+    if (product) this.form.controls.purchasePrice.setValue(product.purchasePrice || null);
   }
 
   get lowStockProducts(): AmulProduct[] {
     return this.products.filter(product => product.isActive && product.currentStock <= product.minStock);
   }
 
+  get activeProducts(): AmulProduct[] {
+    return this.products.filter(product => product.isActive);
+  }
+
+  get totalAvailableStock(): number {
+    return this.activeProducts.reduce((total, product) => total + product.currentStock, 0);
+  }
+
   get filteredProducts(): AmulProduct[] {
     const query = this.productSearch.value.trim().toLocaleLowerCase();
-    return this.products.filter(product =>
-      !query ||
+    const selectedIds = new Set([
+      this.form.controls.productId.value,
+      this.adjustmentForm.controls.productId.value
+    ]);
+    return this.products.filter(product => selectedIds.has(product._id) || !query ||
       product.name.toLocaleLowerCase().includes(query) ||
-      product.barcode.toLocaleLowerCase().includes(query)
-    );
+      product.barcode.toLocaleLowerCase().includes(query));
+  }
+
+  get selectedReceiveProduct(): AmulProduct | undefined {
+    return this.products.find(product => product._id === this.form.controls.productId.value);
+  }
+
+  get projectedReceiveStock(): number {
+    return (this.selectedReceiveProduct?.currentStock || 0) + Number(this.form.controls.quantity.value || 0);
+  }
+
+  get selectedAdjustmentProduct(): AmulProduct | undefined {
+    return this.products.find(product => product._id === this.adjustmentForm.controls.productId.value);
+  }
+
+  get projectedAdjustedStock(): number | null {
+    if (!this.selectedAdjustmentProduct) return null;
+    return this.selectedAdjustmentProduct.currentStock + Number(this.adjustmentForm.controls.quantityChange.value || 0);
+  }
+
+  get visibleProducts(): AmulProduct[] {
+    const query = this.productSearch.value.trim().toLocaleLowerCase();
+    return this.products.filter(product => !query ||
+      product.name.toLocaleLowerCase().includes(query) ||
+      product.barcode.toLocaleLowerCase().includes(query));
+  }
+
+  get visibleMovements(): AmulMovement[] {
+    const query = this.movementSearch.trim().toLocaleLowerCase();
+    return this.movements.filter(movement => {
+      const matchesType = this.movementFilter === 'all' ||
+        (this.movementFilter === 'stock-in' && (movement.type === 'opening' || movement.type === 'purchase')) ||
+        movement.type === this.movementFilter;
+      const matchesSearch = !query ||
+        movement.productName.toLocaleLowerCase().includes(query) ||
+        movement.barcode.toLocaleLowerCase().includes(query);
+      return matchesType && matchesSearch;
+    });
   }
 
   movementLabel(type: AmulMovement['type']): string {
@@ -75,13 +128,12 @@ export class AmulInventory implements OnInit {
     this.amulService.createPurchase({
       productId: value.productId,
       quantity: Number(value.quantity),
-      purchasePrice: Number(value.purchasePrice),
-      expiryDate: value.expiryDate || null
+      ...(value.purchasePrice ? { purchasePrice: Number(value.purchasePrice) } : {})
     }).subscribe({
       next: movement => {
         this.saving = false;
         this.snackBar.open(`${movement.quantity} units received for ${movement.productName}`, 'Close', { duration: 3500 });
-        this.form.reset({ productId: value.productId, quantity: 1, purchasePrice: value.purchasePrice, expiryDate: null });
+        this.form.reset({ productId: value.productId, quantity: 1, purchasePrice: value.purchasePrice });
         this.loadInventory();
         this.cdr.markForCheck();
       },
@@ -124,33 +176,34 @@ export class AmulInventory implements OnInit {
 
   private loadInventory(): void {
     this.loading = true;
-    this.amulService.getProducts().subscribe({
-      next: products => {
+    this.loadError = '';
+    forkJoin({
+      products: this.amulService.getProducts(),
+      movements: this.amulService.getMovements()
+    }).subscribe({
+      next: ({ products, movements }) => {
         this.products = products;
-        if (!this.form.controls.productId.value && products.length) {
-          this.form.controls.productId.setValue(products[0]._id);
+        const selectedReceive = products.find(product => product._id === this.form.controls.productId.value && product.isActive);
+        if (!selectedReceive) {
+          const firstActive = products.find(product => product.isActive);
+          this.form.controls.productId.setValue(firstActive?._id || '');
           this.selectProduct();
         }
-        if (!this.adjustmentForm.controls.productId.value) {
+        const selectedAdjustment = products.find(product =>
+          product._id === this.adjustmentForm.controls.productId.value && product.isActive
+        );
+        if (!selectedAdjustment) {
           const firstActive = products.find(product => product.isActive);
-          if (firstActive) this.adjustmentForm.controls.productId.setValue(firstActive._id);
+          this.adjustmentForm.controls.productId.setValue(firstActive?._id || '');
         }
-        this.cdr.markForCheck();
-      },
-      error: error => {
-        this.snackBar.open(error.error?.message || 'Could not load products', 'Close', { duration: 4500 });
-        this.cdr.markForCheck();
-      }
-    });
-    this.amulService.getMovements().subscribe({
-      next: movements => {
         this.movements = movements;
         this.loading = false;
         this.cdr.markForCheck();
       },
       error: error => {
         this.loading = false;
-        this.snackBar.open(error.error?.message || 'Could not load stock history', 'Close', { duration: 4500 });
+        this.loadError = error.error?.message || 'Could not load inventory and stock history.';
+        this.snackBar.open(this.loadError, 'Close', { duration: 4500 });
         this.cdr.markForCheck();
       }
     });

@@ -1,7 +1,7 @@
 <div class="amul-page-heading">
   <div>
     <span class="amul-eyebrow">BUSINESS PERFORMANCE</span>
-    <h1>Amul Sales Dashboard</h1>
+    <h1>Sales Dashboard</h1>
     <p>Sales performance, product movement, current stock and invoice history.</p>
   </div>
   <a class="amul-button secondary" routerLink="/amul/manager">Back to overview</a>
@@ -61,83 +61,103 @@
     </article>
   </div>
 
-  <div class="amul-grid stats">
-    <article class="amul-card amul-stat">
-      <p class="label">Cash sales</p>
-      <p class="value">₹{{ displayedCashSales.toFixed(2) }}</p>
-    </article>
-    <article class="amul-card amul-stat">
-      <p class="label">UPI sales</p>
-      <p class="value">₹{{ displayedUpiSales.toFixed(2) }}</p>
-    </article>
-    <article class="amul-card amul-stat">
-      <p class="label">Card sales</p>
-      <p class="value">₹{{ displayedCardSales.toFixed(2) }}</p>
-    </article>
-    <article class="amul-card amul-stat">
-      <p class="label">Low-stock products</p>
-      <p class="value">{{ lowStockProducts.length + outOfStockProducts.length }}</p>
-      <p class="hint">{{ outOfStockProducts.length }} out of stock · {{ lowStockProducts.length }} low</p>
-    </article>
-  </div>
-
-  <section class="amul-panel" style="margin-bottom: 20px">
-    <h2>Top-selling products</h2>
-    <div *ngIf="displayedTopProducts.length === 0" class="amul-empty">No sales recorded in this period yet.</div>
-    <div class="amul-table-wrap" *ngIf="displayedTopProducts.length">
-      <table class="amul-table">
-        <thead><tr><th>Product</th><th>Units sold</th><th>Revenue</th></tr></thead>
-        <tbody>
-          <tr *ngFor="let product of displayedTopProducts">
-            <td><strong>{{ product.name }}</strong></td>
-            <td>{{ product.quantity }}</td>
-            <td>₹{{ product.revenue.toFixed(2) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="amul-panel amul-report-stock-panel">
-    <h2>Product-wise sales and remaining stock</h2>
-    <div class="amul-table-wrap" *ngIf="productStockRows.length">
-      <table class="amul-table">
-        <thead><tr><th>Product</th><th>Barcode</th><th>Units sold in range</th><th>Remaining stock</th><th>Stock status</th></tr></thead>
-        <tbody>
-          <tr *ngFor="let product of productStockRows">
-            <td><strong>{{ product.name }}</strong></td>
-            <td>{{ product.barcode }}</td>
-            <td>{{ product.periodSold }}</td>
-            <td>{{ product.currentStock }}</td>
-            <td>
-              <span class="amul-badge danger" *ngIf="product.currentStock === 0">Out of stock</span>
-              <span class="amul-badge warning" *ngIf="product.currentStock > 0 && product.currentStock <= product.minStock">Low stock</span>
-              <span class="amul-badge" *ngIf="product.currentStock > product.minStock">Available</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="amul-panel">
-    <h2>Sales history</h2>
-    <div *ngIf="salesLoading" class="amul-empty">Loading invoices...</div>
-    <div *ngIf="!salesLoading && sales.length === 0" class="amul-empty">No invoices in this period.</div>
-    <div class="amul-table-wrap" *ngIf="sales.length">
-      <table class="amul-table">
-        <thead><tr><th>Invoice</th><th>Date</th><th>Items</th><th>Payment</th><th>Status</th><th class="right">Total</th></tr></thead>
-        <tbody>
-          <tr *ngFor="let sale of sales">
-            <td><strong>{{ sale.invoiceNumber }}</strong></td>
-            <td>{{ sale.createdAt | date:'short' }}</td>
-            <td>{{ sale.items.length }}</td>
-            <td>{{ sale.paymentMethod | uppercase }}</td>
-            <td><span class="amul-badge">{{ sale.paymentStatus | titlecase }}</span></td>
-            <td class="right">₹{{ sale.totalAmount.toFixed(2) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <mat-tab-group class="amul-report-tabs" animationDuration="180ms">
+    <mat-tab label="Overview">
+      <div class="amul-report-tab-content">
+        <div class="amul-grid stats">
+          <article class="amul-card amul-stat">
+            <p class="label">Cash sales</p>
+            <p class="value">₹{{ displayedCashSales.toFixed(2) }}</p>
+          </article>
+          <article class="amul-card amul-stat">
+            <p class="label">UPI sales</p>
+            <p class="value">₹{{ displayedUpiSales.toFixed(2) }}</p>
+          </article>
+          <article class="amul-card amul-stat">
+            <p class="label">Card sales</p>
+            <p class="value">₹{{ displayedCardSales.toFixed(2) }}</p>
+          </article>
+          <article class="amul-card amul-stat">
+            <p class="label">Low-stock products</p>
+            <p class="value">{{ lowStockProducts.length + outOfStockProducts.length }}</p>
+            <p class="hint">{{ outOfStockProducts.length }} out of stock · {{ lowStockProducts.length }} low</p>
+          </article>
+        </div>
+        <section class="amul-panel">
+          <h2>Top-selling products</h2>
+          <div *ngIf="displayedTopProducts.length === 0" class="amul-empty">No sales recorded in this period yet.</div>
+          <div class="amul-table-wrap" *ngIf="displayedTopProducts.length">
+            <table class="amul-table">
+              <thead><tr><th>Product</th><th>Units sold</th><th class="right">Revenue</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let product of displayedTopProducts">
+                  <td><strong>{{ product.name }}</strong></td>
+                  <td>{{ product.quantity }}</td>
+                  <td class="right">₹{{ product.revenue.toFixed(2) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </mat-tab>
+    <mat-tab label="Products & Stock">
+      <div class="amul-report-tab-content">
+        <section class="amul-panel amul-report-stock-panel">
+          <h2>Product-wise sales and remaining stock</h2>
+          <div *ngIf="!productStockRows.length" class="amul-empty">No product stock records found.</div>
+          <div class="amul-table-wrap" *ngIf="productStockRows.length">
+            <table class="amul-table">
+              <thead><tr><th>Product</th><th>Barcode</th><th>Units sold in range</th><th>Remaining stock</th><th>Stock status</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let product of productStockRows">
+                  <td><strong>{{ product.name }}</strong></td>
+                  <td>{{ product.barcode }}</td>
+                  <td>{{ product.periodSold }}</td>
+                  <td>{{ product.currentStock }}</td>
+                  <td>
+                    <span class="amul-badge danger" *ngIf="product.currentStock === 0">Out of stock</span>
+                    <span class="amul-badge warning" *ngIf="product.currentStock > 0 && product.currentStock <= product.minStock">Low stock</span>
+                    <span class="amul-badge" *ngIf="product.currentStock > product.minStock">Available</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </mat-tab>
+    <mat-tab label="Invoices">
+      <div class="amul-report-tab-content">
+        <section class="amul-panel">
+          <div class="amul-section-heading">
+            <div>
+              <h2>Sales history</h2>
+              <p>Invoices for the selected date range.</p>
+            </div>
+            <button type="button" class="amul-button secondary" (click)="exportSales()" [disabled]="salesLoading || !sales.length">
+              Export CSV
+            </button>
+          </div>
+          <div *ngIf="salesLoading" class="amul-empty">Loading invoices...</div>
+          <div *ngIf="!salesLoading && sales.length === 0" class="amul-empty">No invoices in this period.</div>
+          <div class="amul-table-wrap" *ngIf="sales.length">
+            <table class="amul-table">
+              <thead><tr><th>Invoice</th><th>Date</th><th>Items</th><th>Payment</th><th>Status</th><th class="right">Total</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let sale of sales">
+                  <td><strong>{{ sale.invoiceNumber }}</strong></td>
+                  <td>{{ sale.createdAt | date:'short' }}</td>
+                  <td>{{ sale.items.length }}</td>
+                  <td>{{ sale.paymentMethod | uppercase }}</td>
+                  <td><span class="amul-badge">{{ sale.paymentStatus | titlecase }}</span></td>
+                  <td class="right">₹{{ sale.totalAmount.toFixed(2) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
 </ng-container>

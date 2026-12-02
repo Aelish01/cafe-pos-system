@@ -157,7 +157,7 @@ exports.lookupExternalBarcode = async (req, res) => {
     const response = await fetch(url, {
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'CafePOS/1.0 (Amul Parlour barcode lookup)'
+        'User-Agent': 'CafePOS/1.0 (Happiness Garden barcode lookup)'
       },
       signal: AbortSignal.timeout(8000)
     });
@@ -281,13 +281,8 @@ exports.createPurchase = async (req, res) => {
   if (!isPositiveInteger(quantity)) {
     return res.status(400).json({ message: 'quantity must be a positive integer' });
   }
-  if (!isMoney(purchasePrice, { allowZero: false })) {
-    return res.status(400).json({ message: 'purchasePrice must be a positive number' });
-  }
-  let expiryDate;
-  if (body.expiryDate !== undefined) {
-    expiryDate = validDate(body.expiryDate);
-    if (expiryDate === undefined) return res.status(400).json({ message: 'expiryDate must be a valid date' });
+  if (purchasePrice !== undefined && !isMoney(purchasePrice, { allowZero: false })) {
+    return res.status(400).json({ message: 'purchasePrice must be a positive number when provided' });
   }
 
   let session;
@@ -295,8 +290,8 @@ exports.createPurchase = async (req, res) => {
     session = await mongoose.startSession();
     let movement;
     await session.withTransaction(async () => {
-      const updates = { $inc: { currentStock: quantity }, $set: { purchasePrice } };
-      if (expiryDate !== undefined) updates.$set.expiryDate = expiryDate;
+      const updates = { $inc: { currentStock: quantity } };
+      if (purchasePrice !== undefined) updates.$set = { purchasePrice };
       const updatedProduct = await AmulProduct.findOneAndUpdate({ _id: productId, isActive: true }, updates, {
         new: true,
         runValidators: true,
@@ -307,14 +302,15 @@ exports.createPurchase = async (req, res) => {
         error.status = 404;
         throw error;
       }
+      const recordedPurchasePrice = purchasePrice ?? updatedProduct.purchasePrice;
       [movement] = await AmulStockMovement.create([{
         productId: updatedProduct._id,
         productName: updatedProduct.name,
         barcode: updatedProduct.barcode,
         type: 'purchase',
         quantity,
-        unitPrice: purchasePrice,
-        unitCost: purchasePrice,
+        unitPrice: recordedPurchasePrice,
+        unitCost: recordedPurchasePrice,
         createdBy: req.user.id,
         createdByName: req.user.name || ''
       }], { session });
@@ -707,5 +703,113 @@ exports.getMovements = async (req, res) => {
     res.json(movements);
   } catch (error) {
     handleError(res, error, 'Unable to retrieve Amul stock movements');
+  }
+};
+
+exports.getTodayStockSummary = async (req, res) => {
+  try {
+    const products = await AmulProduct.find({ isActive: true }).select('_id currentStock').lean();
+    if (!products.length) return res.json([]);
+
+    const { from, to } = reportBounds('daily');
+    const productIds = products.map(product => product._id);
+    const movements = await AmulStockMovement.find({
+      productId: { $in: productIds },
+      createdAt: { $gte: from, $lt: to }
+    })
+      .select('type direction productId quantity')
+      .lean();
+
+    const dailyTotals = new Map();
+    for (const movement of movements) {
+      const productId = String(movement.productId);
+      const totals = dailyTotals.get(productId) || { netChange: 0, quantityAddedToday: 0 };
+      const quantityChange = movement.type === 'sale' ||
+        (movement.type === 'adjustment' && movement.direction === 'out')
+        ? -movement.quantity
+        : movement.quantity;
+      totals.netChange += quantityChange;
+      if (movement.type === 'opening' || movement.type === 'purchase') {
+        totals.quantityAddedToday += movement.quantity;
+      }
+      dailyTotals.set(productId, totals);
+    }
+
+    res.json(products.map(product => {
+      const today = dailyTotals.get(String(product._id)) || { netChange: 0, quantityAddedToday: 0 };
+      return {
+        productId: String(product._id),
+        stockBeforeToday: product.currentStock - today.netChange,
+        quantityAddedToday: today.quantityAddedToday
+      };
+    }));
+  } catch (error) {
+    handleError(res, error, 'Unable to retrieve today\'s Amul stock summary');
+  }
+};
+
+exports.getProductStockHistory = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'A valid product id is required' });
+  }
+  const range = getRange(req.query.from, req.query.to);
+  if (range.error) return res.status(400).json({ message: range.error });
+  if (req.query.from === undefined && req.query.to === undefined) {
+    const today = reportBounds('daily').from;
+    range.from = new Date(today.getTime() - 4 * 24 * 60 * 60 * 1000);
+    range.to = reportBounds('daily').to;
+    range.query.createdAt = { $gte: range.from, $lt: range.to };
+  }
+
+  try {
+    const [product, additions] = await Promise.all([
+      AmulProduct.findById(req.params.id).select('currentStock').lean(),
+      AmulStockMovement.find({
+        productId: req.params.id,
+        type: { $in: ['opening', 'purchase'] },
+        ...range.query
+      })
+        .select('_id type direction productId productName barcode quantity unitCost createdAt')
+        .sort({ createdAt: 1, _id: 1 })
+        .lean()
+    ]);
+    if (!product) return res.status(404).json({ message: 'Amul product not found' });
+    if (!additions.length) return res.json([]);
+
+    const earliestAddition = additions[0];
+    const movements = await AmulStockMovement.find({
+      productId: req.params.id,
+      $or: [
+        { createdAt: { $gt: earliestAddition.createdAt } },
+        { createdAt: earliestAddition.createdAt, _id: { $gte: earliestAddition._id } }
+      ]
+    })
+      .select('_id type direction productId productName barcode quantity unitCost createdAt')
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+    const selectedAdditionIds = new Set(additions.map(movement => String(movement._id)));
+
+    let stockAfterMovement = product.currentStock;
+    const stockAdditions = [];
+    for (let index = movements.length - 1; index >= 0; index -= 1) {
+      const movement = movements[index];
+      if (selectedAdditionIds.has(String(movement._id))) {
+        stockAdditions.push({
+          ...movement,
+          stockBefore: stockAfterMovement - movement.quantity,
+          stockAfter: stockAfterMovement
+        });
+      }
+
+      const stockChange = movement.type === 'sale' ||
+        (movement.type === 'adjustment' && movement.direction === 'out')
+        ? -movement.quantity
+        : movement.quantity;
+      stockAfterMovement -= stockChange;
+    }
+
+    res.json(stockAdditions);
+  } catch (error) {
+    handleError(res, error, 'Unable to retrieve product stock history');
   }
 };

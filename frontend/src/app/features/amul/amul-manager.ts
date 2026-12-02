@@ -17,8 +17,7 @@ export class AmulManager implements OnInit {
   readonly purchaseForm = this.fb.group({
     productId: this.fb.nonNullable.control('', Validators.required),
     quantity: this.fb.nonNullable.control(1, [Validators.required, Validators.min(1)]),
-    purchasePrice: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0.01)]),
-    expiryDate: this.fb.control<string | null>(null)
+    purchasePrice: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0.01)])
   });
   inventory: AmulInventorySummary[] = [];
   today: AmulTodaySummary | null = null;
@@ -82,8 +81,7 @@ export class AmulManager implements OnInit {
     this.amulService.createPurchase({
       productId: value.productId,
       quantity: Number(value.quantity),
-      purchasePrice: Number(value.purchasePrice),
-      expiryDate: value.expiryDate || null
+      purchasePrice: Number(value.purchasePrice)
     }).subscribe({
       next: movement => {
         this.saving = false;
@@ -91,8 +89,7 @@ export class AmulManager implements OnInit {
         this.purchaseForm.reset({
           productId: value.productId,
           quantity: 1,
-          purchasePrice: value.purchasePrice,
-          expiryDate: null
+          purchasePrice: value.purchasePrice
         });
         this.loadInventory();
         this.cdr.markForCheck();

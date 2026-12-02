@@ -6,7 +6,7 @@ const User = require('./models/User');
 async function seedAmulSeller() {
   const username = process.env.AMUL_SELLER_USERNAME?.trim() || 'Amul';
   const password = process.env.AMUL_SELLER_PASSWORD || 'Amul@123';
-  const name = process.env.AMUL_SELLER_NAME?.trim() || 'Amul Parlour Seller';
+  const name = process.env.AMUL_SELLER_NAME?.trim() || 'Happiness Garden Seller';
 
   if (!process.env.MONGO_URI) {
     throw new Error('MONGO_URI must be configured');

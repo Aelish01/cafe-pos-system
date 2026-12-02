@@ -1,8 +1,8 @@
 <div class="amul-app">
   <header class="amul-header">
-    <a class="amul-brand" routerLink="/amul/manager" aria-label="Amul Parlour dashboard">
-      <span class="amul-brand-mark">AM</span>
-      <span><strong>Amul Parlour</strong><small>POS & Inventory</small></span>
+    <a class="amul-brand" routerLink="/amul/manager" aria-label="Happiness Garden dashboard">
+      <span class="amul-brand-mark">AR</span>
+      <span><strong>Happiness Garden</strong><small>POS & Inventory</small></span>
     </a>
     <div class="amul-header-user">
       <span class="amul-user-avatar">{{ authService.getUser()?.name?.slice(0, 1) || 'U' }}</span>
@@ -21,11 +21,12 @@
         <a routerLink="/amul/billing" routerLinkActive="active">
           <span class="material-icons" aria-hidden="true">point_of_sale</span>POS / Billing
         </a>
+        <span class="amul-sidebar-label section">CATALOGUE</span>
+        <a routerLink="/amul/products" routerLinkActive="active">
+          <span class="material-icons" aria-hidden="true">inventory_2</span>Products
+        </a>
         <ng-container *ngIf="authService.canManageAmul()">
           <span class="amul-sidebar-label section">MANAGEMENT</span>
-          <a routerLink="/amul/products" routerLinkActive="active">
-            <span class="material-icons" aria-hidden="true">inventory_2</span>Products & Barcode
-          </a>
           <a routerLink="/amul/inventory" routerLinkActive="active">
             <span class="material-icons" aria-hidden="true">warehouse</span>Inventory / Stock
           </a>

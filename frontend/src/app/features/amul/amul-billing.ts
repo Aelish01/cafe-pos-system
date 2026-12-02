@@ -245,7 +245,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
         footer { margin-top: 15px; text-align: center; }
       </style></head>
       <body>
-        <header><h1>AMUL PARLOUR</h1><p>Sale receipt</p>
+        <header><h1>Happiness Garden</h1><p>Sale receipt</p>
         <p>${this.escapeHtml(sale.invoiceNumber)}</p>
         <p>${new Date(sale.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</p></header>
         <table><thead><tr><th>Product</th><th>Qty</th><th class="right">Rate</th><th class="right">Amount</th></tr></thead>

@@ -1,10 +1,11 @@
 <div class="amul-page-heading">
   <div>
-    <span class="amul-eyebrow">CATALOGUE · BARCODE MANAGEMENT</span>
+    <span class="amul-eyebrow">PRODUCT CATALOGUE</span>
     <h1>Products</h1>
-    <p>Register each product once, then scan its barcode for billing and stock receiving.</p>
+    <p *ngIf="canManageAmul">Register products, update details and review stock totals.</p>
+    <p *ngIf="!canManageAmul">View today's stock additions and current product quantities. Product details are managed by an Amul manager.</p>
   </div>
-  <button type="button" class="amul-button" (click)="openAddProduct()">
+  <button *ngIf="canManageAmul" type="button" class="amul-button" (click)="openAddProduct()">
     <span class="material-icons" aria-hidden="true">add</span>
     Add Product
   </button>
@@ -41,7 +42,8 @@
   <div class="amul-section-heading">
     <div>
       <h2>Product catalogue <span class="amul-badge">{{ visibleProducts.length }}</span></h2>
-      <p>Available stock is updated automatically after each completed sale or stock entry.</p>
+      <p *ngIf="canManageAmul">Available stock is updated automatically after each completed sale or stock entry.</p>
+      <p *ngIf="!canManageAmul">“Added today” includes stock received today. Current stock also reflects sales and corrections.</p>
     </div>
     <button type="button" class="amul-button secondary" (click)="loadProducts()" [disabled]="loading">
       {{ loading ? 'Refreshing...' : 'Refresh' }}
@@ -49,7 +51,7 @@
   </div>
   <div *ngIf="loading" class="amul-empty">Loading product catalogue and stock totals...</div>
   <div *ngIf="!loading && !visibleProducts.length" class="amul-empty">
-    {{ products.length ? 'No products match these filters.' : 'No products registered. Add the first product to begin.' }}
+    {{ products.length ? 'No products match these filters.' : canManageAmul ? 'No products registered. Add the first product to begin.' : 'No active products are available.' }}
   </div>
   <div class="amul-table-wrap" *ngIf="!loading && visibleProducts.length">
     <table class="amul-table amul-products-table">
@@ -58,9 +60,12 @@
           <th>Product name</th>
           <th>Barcode</th>
           <th>Selling price</th>
-          <th>Total stock added</th>
-          <th>Sold quantity</th>
-          <th>Remaining</th>
+          <th *ngIf="canManageAmul">Total stock added</th>
+          <th *ngIf="canManageAmul">Sold quantity</th>
+          <th *ngIf="canManageAmul">Remaining</th>
+          <th *ngIf="!canManageAmul">Stock before today</th>
+          <th *ngIf="!canManageAmul">Added today</th>
+          <th *ngIf="!canManageAmul">Current total</th>
           <th>Stock status</th>
           <th>Actions</th>
         </tr>
@@ -70,16 +75,26 @@
           <td><strong>{{ product.name }}</strong><div class="amul-muted">{{ product.category }}</div></td>
           <td class="amul-barcode-cell">{{ product.barcode }}</td>
           <td>₹{{ product.sellingPrice.toFixed(2) }}</td>
-          <td>{{ inventoryFor(product)?.purchasedQuantity || 0 }}</td>
-          <td>{{ inventoryFor(product)?.soldQuantity || 0 }}</td>
-          <td><strong>{{ product.currentStock }}</strong></td>
+          <td *ngIf="canManageAmul">{{ inventoryFor(product)?.purchasedQuantity || 0 }}</td>
+          <td *ngIf="canManageAmul">{{ inventoryFor(product)?.soldQuantity || 0 }}</td>
+          <td *ngIf="canManageAmul"><strong>{{ product.currentStock }}</strong></td>
+          <td *ngIf="!canManageAmul">{{ stockSummaryFor(product).stockBeforeToday }}</td>
+          <td *ngIf="!canManageAmul">{{ stockSummaryFor(product).quantityAddedToday }}</td>
+          <td *ngIf="!canManageAmul"><strong>{{ product.currentStock }}</strong></td>
           <td>
             <span class="amul-badge danger" *ngIf="!product.isActive">Inactive</span>
             <span class="amul-badge danger" *ngIf="product.isActive && product.currentStock === 0">Out of stock</span>
             <span class="amul-badge warning" *ngIf="product.isActive && product.currentStock > 0 && product.currentStock <= product.minStock">Low stock</span>
             <span class="amul-badge" *ngIf="product.isActive && product.currentStock > product.minStock">Available</span>
           </td>
-          <td><button type="button" class="amul-button secondary" (click)="editProduct(product)">Edit</button></td>
+          <td>
+            <div class="amul-actions">
+              <button type="button" class="amul-button secondary" (click)="editProduct(product)">
+                {{ canManageAmul ? 'Edit' : 'Add stock' }}
+              </button>
+              <button *ngIf="canManageAmul" type="button" class="amul-button secondary" (click)="openStockHistory(product)">Stock history</button>
+            </div>
+          </td>
         </tr>
       </tbody>
     </table>
@@ -88,36 +103,65 @@
 
 <div class="amul-modal-backdrop" *ngIf="showProductModal" (click)="closeProductModal()">
   <section class="amul-product-modal" role="dialog" aria-modal="true"
-    [attr.aria-label]="editingId ? 'Edit product' : 'Add product'"
+    [attr.aria-label]="!canManageAmul ? 'Add stock' : editingId ? 'Edit product' : 'Add product'"
     (click)="$event.stopPropagation()">
     <div class="amul-modal-heading">
       <div>
-        <span class="amul-eyebrow">{{ editingId ? 'PRODUCT DETAILS' : 'NEW PRODUCT' }}</span>
-        <h2>{{ editingId ? 'Edit product' : 'Add Product' }}</h2>
-          <p>Scan a barcode and press Enter. Unknown barcodes are also checked in Open Food Facts; verify any suggested details.</p>
+        <span class="amul-eyebrow">{{ !canManageAmul ? 'STOCK ENTRY' : editingId ? 'PRODUCT DETAILS' : 'NEW PRODUCT' }}</span>
+        <h2>{{ !canManageAmul ? 'Add new stock' : editingId ? 'Edit product' : 'Add Product' }}</h2>
+        <p *ngIf="canManageAmul">Scan a barcode and press Enter. Unknown barcodes are also checked in Open Food Facts; verify any suggested details.</p>
+        <p *ngIf="!canManageAmul">Enter only the number of new units received. Product details and prices will not change.</p>
       </div>
       <button type="button" class="amul-modal-close" aria-label="Close dialog" (click)="closeProductModal()">×</button>
     </div>
 
-    <label class="amul-scanner-label" for="amul-product-barcode">Barcode / EAN</label>
-    <div class="amul-scanner">
-      <span class="material-icons" aria-hidden="true">qr_code_scanner</span>
-      <input #barcodeInput id="amul-product-barcode" [formControl]="form.controls.barcode"
-        (keydown.enter)="checkScannedBarcode($event)"
-        placeholder="Click here and scan or type barcode" autocomplete="off"
-        autocapitalize="off" spellcheck="false" [disabled]="barcodeLookupLoading || saving">
-      <span class="amul-scanner-key">ENTER</span>
-    </div>
-    <div *ngIf="barcodeLookupLoading" class="amul-empty amul-scan-message">Checking registered barcode...</div>
-    <div *ngIf="barcodeLookupMessage" class="amul-scan-message"
-      [class.success]="matchedBarcodeProduct" [class.unknown]="!matchedBarcodeProduct">
-      {{ barcodeLookupMessage }}
-    </div>
-    <p *ngIf="barcodeLookupMessage && !matchedBarcodeProduct" class="amul-external-lookup-note">
-      Open Food Facts may not have every product and does not provide reliable local selling or purchase prices. Always verify the suggested name/category and enter prices yourself.
-    </p>
+    <section *ngIf="!canManageAmul && editingProduct" class="amul-existing-product">
+      <div class="amul-existing-product-summary">
+        <span class="material-icons" aria-hidden="true">inventory_2</span>
+        <div>
+          <strong>{{ editingProduct.name }}</strong>
+          <span>{{ editingProduct.barcode }} · {{ editingProduct.category }}</span>
+        </div>
+      </div>
+      <div class="amul-stock-receive-summary">
+        <span>Current stock <strong>{{ editingProduct.currentStock }} units</strong></span>
+        <span>After adding <strong>{{ projectedStockAfterReceive }} units</strong></span>
+      </div>
+      <form [formGroup]="receiveForm" (ngSubmit)="receiveMatchedStock()">
+        <label class="amul-field">
+          New stock quantity
+          <input type="number" formControlName="quantity" min="1" step="1" placeholder="Enter units received">
+          <small>Only the stock quantity will be updated. Purchase price and product details stay unchanged.</small>
+        </label>
+        <div *ngIf="formError" class="amul-error">{{ formError }}</div>
+        <div class="amul-form-actions">
+          <button type="submit" class="amul-button" [disabled]="receiveForm.controls.quantity.invalid || saving">
+            {{ saving ? 'Adding stock...' : 'Save new stock quantity' }}
+          </button>
+          <button type="button" class="amul-button secondary" (click)="closeProductModal()" [disabled]="saving">Cancel</button>
+        </div>
+      </form>
+    </section>
 
-    <section *ngIf="matchedBarcodeProduct" class="amul-existing-product">
+  <ng-container *ngIf="canManageAmul">
+      <label class="amul-scanner-label" for="amul-product-barcode">Barcode / EAN</label>
+      <div class="amul-scanner">
+        <span class="material-icons" aria-hidden="true">qr_code_scanner</span>
+        <input #barcodeInput id="amul-product-barcode" [formControl]="form.controls.barcode"
+          (keydown.enter)="checkScannedBarcode($event)"
+          placeholder="Click here and scan or type barcode" autocomplete="off"
+          autocapitalize="off" spellcheck="false" [disabled]="barcodeLookupLoading || saving">
+        <span class="amul-scanner-key">ENTER</span>
+      </div>
+      <div *ngIf="barcodeLookupLoading" class="amul-empty amul-scan-message">Checking registered barcode...</div>
+      <div *ngIf="barcodeLookupMessage" class="amul-scan-message"
+        [class.success]="matchedBarcodeProduct" [class.unknown]="!matchedBarcodeProduct">
+        {{ barcodeLookupMessage }}
+      </div>
+      <p *ngIf="barcodeLookupMessage && !matchedBarcodeProduct" class="amul-external-lookup-note">
+        Open Food Facts may not have every product and does not provide reliable local selling or purchase prices. Always verify the suggested name/category and enter prices yourself.
+      </p>
+    <section *ngIf="matchedBarcodeProduct && canManageAmul" class="amul-existing-product">
       <div class="amul-existing-product-summary">
         <span class="material-icons" aria-hidden="true">inventory_2</span>
         <div>
@@ -144,12 +188,8 @@
             <input type="number" formControlName="quantity" min="1" step="1" placeholder="e.g. 24">
           </label>
           <label class="amul-field">
-            Purchase price per unit (₹)
-            <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" placeholder="e.g. 25.00">
-          </label>
-          <label class="amul-field wide">
-            Expiry date (optional)
-            <input type="date" formControlName="expiryDate">
+            Purchase price per unit (₹) <small>Optional · blank keeps the current purchase price</small>
+            <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" placeholder="Use current price">
           </label>
         </div>
         <div *ngIf="formError" class="amul-error">{{ formError }}</div>
@@ -163,6 +203,39 @@
       <div class="amul-form-actions" *ngIf="!matchedBarcodeProduct.isActive">
         <button type="button" class="amul-button" (click)="editProduct(matchedBarcodeProduct)">Edit and reactivate</button>
       </div>
+    </section>
+
+    <section *ngIf="editingProduct && canManageAmul" class="amul-existing-product">
+      <div class="amul-section-heading">
+        <div>
+          <h3>Current stock</h3>
+          <p>Remaining stock updates after sales and stock entries.</p>
+        </div>
+        <strong class="amul-stock-value">{{ editingProduct.currentStock }} units</strong>
+      </div>
+      <dl class="amul-autofilled-fields">
+        <div><dt>Total stock added</dt><dd>{{ inventoryFor(editingProduct)?.purchasedQuantity || 0 }} units</dd></div>
+        <div><dt>Total sold</dt><dd>{{ inventoryFor(editingProduct)?.soldQuantity || 0 }} units</dd></div>
+        <div><dt>Remaining stock</dt><dd>{{ editingProduct.currentStock }} units</dd></div>
+      </dl>
+      <form [formGroup]="receiveForm" (ngSubmit)="receiveMatchedStock()">
+        <div class="amul-form-grid">
+          <label class="amul-field">
+            New stock quantity to add
+            <input type="number" formControlName="quantity" min="1" step="1" placeholder="e.g. 24">
+          </label>
+          <label class="amul-field">
+            Purchase price per unit (₹) <small>Optional · blank keeps the current purchase price</small>
+            <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" placeholder="Use current price">
+          </label>
+        </div>
+        <div *ngIf="formError" class="amul-error">{{ formError }}</div>
+        <div class="amul-form-actions">
+          <button type="submit" class="amul-button" [disabled]="receiveForm.invalid || saving">
+            {{ saving ? 'Updating stock...' : 'Add stock to this product' }}
+          </button>
+        </div>
+      </form>
     </section>
 
     <form *ngIf="!matchedBarcodeProduct" [formGroup]="form" (ngSubmit)="saveProduct()">
@@ -182,20 +255,16 @@
           <input type="number" formControlName="sellingPrice" min="0.01" step="0.01" placeholder="e.g. 34">
         </label>
         <label class="amul-field">
-          Purchase price (₹) <small>Optional</small>
+          Purchase price (₹) <span>Optional</span>
           <input type="number" formControlName="purchasePrice" min="0" step="0.01" placeholder="Optional">
         </label>
-        <label class="amul-field">
-          Opening quantity
+        <label class="amul-field" *ngIf="!editingId">
+          Opening stock quantity
           <input type="number" formControlName="initialQuantity" min="0" step="1" placeholder="e.g. 24">
         </label>
         <label class="amul-field">
           Minimum stock alert
           <input type="number" formControlName="minStock" min="0" step="1" placeholder="e.g. 10">
-        </label>
-        <label class="amul-field wide">
-          Expiry date (optional)
-          <input type="date" formControlName="expiryDate">
         </label>
       </div>
       <div *ngIf="formError" class="amul-error">{{ formError }}</div>
@@ -206,5 +275,55 @@
         <button type="button" class="amul-button secondary" (click)="closeProductModal()" [disabled]="saving">Cancel</button>
       </div>
     </form>
+    </ng-container>
+  </section>
+</div>
+
+<div class="amul-modal-backdrop" *ngIf="stockHistoryProduct" (click)="closeStockHistory()">
+  <section class="amul-product-modal amul-stock-history-modal" role="dialog" aria-modal="true"
+    [attr.aria-label]="stockHistoryProduct.name + ' stock history'" (click)="$event.stopPropagation()">
+    <div class="amul-modal-heading">
+      <div>
+        <span class="amul-eyebrow">RECENT STOCK RECEIPTS</span>
+        <h2>{{ stockHistoryProduct.name }}</h2>
+        <p>Stock additions with previous, added and resulting quantities.</p>
+      </div>
+      <button type="button" class="amul-modal-close" aria-label="Close stock history" (click)="closeStockHistory()">×</button>
+    </div>
+    <div class="amul-stock-history-filters">
+      <label class="amul-field">
+        From date
+        <input type="date" [value]="stockHistoryFrom" (change)="stockHistoryFrom = $any($event.target).value">
+      </label>
+      <label class="amul-field">
+        To date
+        <input type="date" [value]="stockHistoryTo" (change)="stockHistoryTo = $any($event.target).value">
+      </label>
+      <button type="button" class="amul-button" (click)="applyStockHistoryRange()" [disabled]="stockHistoryLoading">
+        Apply range
+      </button>
+      <button type="button" class="amul-button secondary" (click)="resetStockHistoryRange()" [disabled]="stockHistoryLoading">
+        Last 5 days
+      </button>
+    </div>
+    <div *ngIf="stockHistoryLoading" class="amul-empty">Loading stock history...</div>
+    <div *ngIf="!stockHistoryLoading && !stockHistory.length" class="amul-empty">
+      No stock additions have been recorded for this product.
+    </div>
+    <div class="amul-table-wrap" *ngIf="!stockHistoryLoading && stockHistory.length">
+      <table class="amul-table">
+        <thead><tr><th>Date and time</th><th>Entry</th><th class="right">Previous stock</th><th class="right">Quantity added</th><th class="right">Total after addition</th><th class="right">Unit cost</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let movement of stockHistory">
+            <td>{{ movement.createdAt | date:'medium' }}</td>
+            <td>{{ movement.type === 'opening' ? 'Opening stock' : 'Purchase' }}</td>
+            <td class="right">{{ movement.stockBefore }}</td>
+            <td class="right"><strong>{{ movement.quantity }}</strong></td>
+            <td class="right"><strong>{{ movement.stockAfter }}</strong></td>
+            <td class="right">₹{{ movement.unitCost.toFixed(2) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </div>

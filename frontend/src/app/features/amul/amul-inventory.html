@@ -1,126 +1,210 @@
 <div class="amul-page-heading">
   <div>
+    <span class="amul-eyebrow">STOCK CONTROL</span>
     <h1>Inventory</h1>
-    <p>Receive purchase stock and review every purchase or sale movement.</p>
+    <p>Record incoming stock, correct count differences and track every inventory movement.</p>
   </div>
+  <a class="amul-button secondary" routerLink="/amul/products">Manage products</a>
 </div>
 
-<div *ngIf="lowStockProducts.length" class="amul-alert" style="margin-bottom: 18px">
-  <strong>Low-stock alert:</strong>
-  <span *ngFor="let product of lowStockProducts; let last = last">
-    {{ product.name }} ({{ product.currentStock }} left){{ last ? '' : ' · ' }}
-  </span>
+<div class="amul-grid stats amul-inventory-stats">
+  <article class="amul-card amul-stat">
+    <p class="label">Active products</p>
+    <p class="value">{{ activeProducts.length }}</p>
+    <p class="hint">Products available for stock operations</p>
+  </article>
+  <article class="amul-card amul-stat">
+    <p class="label">Units on hand</p>
+    <p class="value">{{ totalAvailableStock }}</p>
+    <p class="hint">Current stock across active products</p>
+  </article>
+  <article class="amul-card amul-stat amul-stat-warning">
+    <p class="label">Need attention</p>
+    <p class="value">{{ lowStockProducts.length }}</p>
+    <p class="hint">At or below minimum stock, including out of stock</p>
+  </article>
 </div>
 
-<section class="amul-panel amul-inventory-search">
+<section class="amul-panel amul-inventory-search-panel">
+  <div>
+    <strong>Find a product</strong>
+    <p class="amul-muted">Search by name or barcode to narrow the stock list and product selectors.</p>
+  </div>
   <label class="amul-search-field">
     <span class="material-icons" aria-hidden="true">search</span>
-    <input [formControl]="productSearch" placeholder="Find a product by name or barcode before receiving/adjusting stock">
+    <input [formControl]="productSearch" placeholder="Product name or barcode" aria-label="Search products by name or barcode">
   </label>
+  <button *ngIf="productSearch.value" type="button" class="amul-button secondary"
+    (click)="productSearch.setValue('')">Clear search</button>
 </section>
 
-<div class="amul-pos-grid">
-  <section class="amul-panel">
-    <h2>Receive a purchase</h2>
-    <p class="amul-muted">Stock will be increased and recorded in the stock movement history.</p>
+<div class="amul-inventory-actions-grid">
+  <section class="amul-panel amul-inventory-action-panel">
+    <div class="amul-inventory-action-heading">
+      <span class="amul-inventory-action-icon receive"><span class="material-icons" aria-hidden="true">add_box</span></span>
+      <div>
+        <h2>Receive new stock</h2>
+        <p>Add units received from a supplier. This increases available stock and records a purchase.</p>
+      </div>
+    </div>
     <form [formGroup]="form" (ngSubmit)="receiveStock()">
       <div class="amul-form-grid">
         <label class="amul-field wide">
-          Product
+          Product to receive
           <select formControlName="productId" (change)="selectProduct()">
-            <option value="" disabled>Select a product</option>
+            <option value="" disabled>Select a product to receive</option>
             <option *ngFor="let product of filteredProducts" [value]="product._id" [disabled]="!product.isActive">
-              {{ product.name }} · {{ product.barcode }} · stock {{ product.currentStock }}
+              {{ product.name }} · {{ product.barcode }} · {{ product.currentStock }} on hand
             </option>
           </select>
         </label>
         <label class="amul-field">
           Quantity received
-          <input type="number" formControlName="quantity" min="1" step="1">
+          <input type="number" formControlName="quantity" min="1" step="1" placeholder="e.g. 24">
+          <small>Enter the number of units added to the shop.</small>
         </label>
         <label class="amul-field">
-          Purchase price per unit (₹)
-          <input type="number" formControlName="purchasePrice" min="0.01" step="0.01">
-        </label>
-        <label class="amul-field wide">
-          Lot expiry date (optional)
-          <input type="date" formControlName="expiryDate">
+          Purchase price per unit (₹) · optional
+          <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" placeholder="Leave blank to use saved price">
+          <small>Leave blank to use this product's saved purchase price.</small>
         </label>
       </div>
+      <div class="amul-inventory-preview" *ngIf="selectedReceiveProduct">
+        <div><span>Current stock</span><strong>{{ selectedReceiveProduct.currentStock }}</strong></div>
+        <span class="material-icons" aria-hidden="true">arrow_forward</span>
+        <div><span>After receiving</span><strong>{{ projectedReceiveStock }}</strong></div>
+      </div>
       <div class="amul-form-actions">
-        <button type="submit" class="amul-button" [disabled]="form.invalid || saving || products.length === 0">
-          {{ saving ? 'Recording...' : 'Add stock' }}
+        <button type="submit" class="amul-button" [disabled]="form.invalid || saving || !activeProducts.length">
+          <span class="material-icons" aria-hidden="true">inventory</span>
+          {{ saving ? 'Recording stock...' : 'Record received stock' }}
         </button>
       </div>
     </form>
   </section>
 
-  <section class="amul-panel">
-    <h2>Adjust stock</h2>
-    <p class="amul-muted">Use a positive number to add units, or a negative number to record a loss/correction.</p>
+  <section class="amul-panel amul-inventory-action-panel">
+    <div class="amul-inventory-action-heading">
+      <span class="amul-inventory-action-icon adjust"><span class="material-icons" aria-hidden="true">edit_note</span></span>
+      <div>
+        <h2>Correct stock count</h2>
+        <p>Use this when a physical count differs, or stock is damaged/lost. This is not a supplier purchase.</p>
+      </div>
+    </div>
     <form [formGroup]="adjustmentForm" (ngSubmit)="adjustStock()">
       <div class="amul-form-grid">
         <label class="amul-field wide">
-          Product
+          Product to correct
           <select formControlName="productId">
-            <option value="" disabled>Select a product</option>
+            <option value="" disabled>Select a product to correct</option>
             <option *ngFor="let product of filteredProducts" [value]="product._id" [disabled]="!product.isActive">
-              {{ product.name }} · {{ product.barcode }} · {{ product.currentStock }} in stock
+              {{ product.name }} · {{ product.barcode }} · {{ product.currentStock }} on hand
             </option>
           </select>
         </label>
         <label class="amul-field wide">
-          Quantity change (+ / −)
-          <input type="number" formControlName="quantityChange" step="1" placeholder="e.g. -2">
-          <small>Stock cannot be adjusted below zero.</small>
+          Change in units (+ add / − remove)
+          <input type="number" formControlName="quantityChange" step="1" placeholder="e.g. -2 or 3">
+          <small>Use a minus for damaged/missing stock. Stock cannot go below zero.</small>
         </label>
         <label class="amul-field wide">
-          Reason
-          <input formControlName="reason" maxlength="200" placeholder="e.g. Damaged goods or stock count correction">
+          Why is stock changing?
+          <input formControlName="reason" maxlength="200" placeholder="e.g. Physical count correction or damaged goods">
         </label>
       </div>
+      <div class="amul-inventory-preview" *ngIf="selectedAdjustmentProduct && projectedAdjustedStock !== null">
+        <div><span>Current stock</span><strong>{{ selectedAdjustmentProduct.currentStock }}</strong></div>
+        <span class="material-icons" aria-hidden="true">arrow_forward</span>
+        <div><span>After correction</span><strong [class.negative]="projectedAdjustedStock < 0">{{ projectedAdjustedStock }}</strong></div>
+      </div>
+      <div *ngIf="projectedAdjustedStock !== null && projectedAdjustedStock < 0" class="amul-error">
+        This change would make stock negative. Reduce the quantity removed.
+      </div>
       <div class="amul-form-actions">
-        <button type="submit" class="amul-button" [disabled]="adjustmentForm.invalid || saving || !products.length">
-          {{ saving ? 'Adjusting...' : 'Save stock adjustment' }}
+        <button type="submit" class="amul-button secondary" [disabled]="adjustmentForm.invalid || saving || !activeProducts.length">
+          <span class="material-icons" aria-hidden="true">save</span>
+          {{ saving ? 'Saving correction...' : 'Save stock correction' }}
         </button>
       </div>
     </form>
   </section>
-
-  <section class="amul-panel">
-    <h2>Stock on hand</h2>
-    <div *ngIf="products.length === 0" class="amul-empty">Register products before receiving stock.</div>
-    <div class="amul-table-wrap" *ngIf="products.length">
-      <table class="amul-table">
-        <thead><tr><th>Product</th><th>Barcode</th><th>Stock</th><th>Minimum</th><th>Expiry</th></tr></thead>
-        <tbody>
-          <tr *ngFor="let product of products">
-            <td><strong>{{ product.name }}</strong></td>
-            <td>{{ product.barcode }}</td>
-            <td><span class="amul-badge" [class.warning]="product.currentStock <= product.minStock">{{ product.currentStock }}</span></td>
-            <td>{{ product.minStock }}</td>
-            <td>{{ product.expiryDate ? (product.expiryDate | date:'mediumDate') : '—' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
 </div>
 
-<section class="amul-panel" style="margin-top: 20px">
-  <h2>Stock movement history</h2>
-  <div *ngIf="loading" class="amul-empty">Loading movement history...</div>
-  <div *ngIf="!loading && movements.length === 0" class="amul-empty">No stock movements have been recorded.</div>
-  <div class="amul-table-wrap" *ngIf="movements.length">
-    <table class="amul-table">
-      <thead><tr><th>Date</th><th>Movement</th><th>Product</th><th>Barcode</th><th>Quantity</th><th>Details</th><th>Unit cost</th></tr></thead>
+<section class="amul-panel amul-inventory-stock-panel">
+  <div class="amul-section-heading">
+    <div>
+      <h2>Stock on hand</h2>
+      <p>Available quantity compared with each product's minimum stock level.</p>
+    </div>
+    <span class="amul-badge">{{ visibleProducts.length }} products</span>
+  </div>
+  <div *ngIf="loading" class="amul-empty">Loading products and stock movements...</div>
+  <div *ngIf="!loading && loadError" class="amul-empty">{{ loadError }}</div>
+  <div *ngIf="!loading && !loadError && !visibleProducts.length" class="amul-empty">
+    {{ products.length ? 'No products match your search.' : 'No products registered yet. Add a product to start tracking stock.' }}
+  </div>
+  <div class="amul-table-wrap" *ngIf="!loading && !loadError && visibleProducts.length">
+    <table class="amul-table amul-inventory-table">
+      <thead><tr><th>Product</th><th>Barcode</th><th>Available stock</th><th>Minimum stock</th><th>Status</th></tr></thead>
       <tbody>
-        <tr *ngFor="let movement of movements">
+        <tr *ngFor="let product of visibleProducts">
+          <td><strong>{{ product.name }}</strong><div class="amul-muted">{{ product.category }}</div></td>
+          <td>{{ product.barcode }}</td>
+          <td><strong>{{ product.currentStock }} units</strong></td>
+          <td>{{ product.minStock }} units</td>
+          <td>
+            <span class="amul-badge danger" *ngIf="!product.isActive">Inactive</span>
+            <span class="amul-badge danger" *ngIf="product.isActive && product.currentStock === 0">Out of stock</span>
+            <span class="amul-badge warning" *ngIf="product.isActive && product.currentStock > 0 && product.currentStock <= product.minStock">Low stock</span>
+            <span class="amul-badge" *ngIf="product.isActive && product.currentStock > product.minStock">In stock</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="amul-panel amul-inventory-history-panel">
+  <div class="amul-section-heading amul-inventory-history-heading">
+    <div>
+      <h2>Stock movement history</h2>
+      <p>Every stock increase, sale and correction, newest first.</p>
+    </div>
+    <span class="amul-badge">{{ visibleMovements.length }} entries</span>
+  </div>
+  <div class="amul-inventory-history-filters">
+    <label class="amul-search-field">
+      <span class="material-icons" aria-hidden="true">search</span>
+      <input [(ngModel)]="movementSearch" [ngModelOptions]="{standalone: true}"
+        placeholder="Search product or barcode" aria-label="Search stock movement history">
+    </label>
+    <label class="amul-field">
+      Movement type
+      <select [(ngModel)]="movementFilter" [ngModelOptions]="{standalone: true}">
+        <option value="all">All movements</option>
+        <option value="stock-in">Stock added</option>
+        <option value="sale">Stock sold</option>
+        <option value="adjustment">Stock corrected</option>
+      </select>
+    </label>
+  </div>
+  <div *ngIf="loading" class="amul-empty">Loading movement history...</div>
+  <div *ngIf="!loading && loadError" class="amul-empty">{{ loadError }}</div>
+  <div *ngIf="!loading && !loadError && !visibleMovements.length" class="amul-empty">
+    {{ movements.length ? 'No movements match these filters.' : 'No stock movements have been recorded yet.' }}
+  </div>
+  <div class="amul-table-wrap" *ngIf="!loading && !loadError && visibleMovements.length">
+    <table class="amul-table">
+      <thead><tr><th>Date and time</th><th>Movement</th><th>Product</th><th>Barcode</th><th>Stock change</th><th>Reason / details</th><th>Unit cost</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let movement of visibleMovements">
           <td>{{ movement.createdAt | date:'short' }}</td>
           <td><span class="amul-badge" [class.warning]="movement.type === 'purchase' || movement.type === 'opening'">{{ movementLabel(movement.type) }}</span></td>
           <td>{{ movement.productName }}</td>
           <td>{{ movement.barcode }}</td>
-          <td>{{ movement.type === 'sale' || (movement.type === 'adjustment' && movement.direction === 'out') ? '−' : '+' }}{{ movement.quantity }}</td>
+          <td [class.amul-stock-decrease]="movement.type === 'sale' || (movement.type === 'adjustment' && movement.direction === 'out')">
+            {{ movement.type === 'sale' || (movement.type === 'adjustment' && movement.direction === 'out') ? '−' : '+' }}{{ movement.quantity }} units
+          </td>
           <td>{{ movement.reason || '—' }}</td>
           <td>₹{{ movement.unitCost.toFixed(2) }}</td>
         </tr>

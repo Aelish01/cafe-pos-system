@@ -17,7 +17,12 @@
     <article class="amul-card amul-stat">
       <p class="label">Total sales</p>
       <p class="value">₹{{ summary.totalSales.toFixed(2) }}</p>
-      <p class="hint">Successful sales today</p>
+      <p class="hint">Net sales after discounts</p>
+    </article>
+    <article class="amul-card amul-stat">
+      <p class="label">Discount given</p>
+      <p class="value">₹{{ totalDiscount.toFixed(2) }}</p>
+      <p class="hint">Total discounts across today's bills</p>
     </article>
     <article class="amul-card amul-stat">
       <p class="label">Bills completed</p>
@@ -49,6 +54,7 @@
             <th>Time</th>
             <th>Items</th>
             <th>Payment</th>
+            <th class="right">Discount</th>
             <th>Status</th>
             <th class="right">Total</th>
           </tr>
@@ -63,6 +69,7 @@
               </span>
             </td>
             <td>{{ sale.paymentMethod | uppercase }}</td>
+            <td class="right">₹{{ sale.discountAmount.toFixed(2) }}</td>
             <td><span class="amul-badge">{{ sale.paymentStatus | titlecase }}</span></td>
             <td class="right"><strong>₹{{ sale.totalAmount.toFixed(2) }}</strong></td>
           </tr>

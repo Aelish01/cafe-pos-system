@@ -56,7 +56,7 @@ import { AuthService } from '../../../core/services/auth';
           <mat-label>POS Access</mat-label>
           <mat-select formControlName="businessUnit" required>
             <mat-option value="cafe">Cafe POS only</mat-option>
-            <mat-option value="amul">Amul Parlour POS only</mat-option>
+            <mat-option value="amul">Happiness Garden POS only</mat-option>
           </mat-select>
           <mat-hint>This seller can access only the selected business.</mat-hint>
         </mat-form-field>

@@ -76,6 +76,17 @@ export interface AmulMovement {
   createdAt: string;
 }
 
+export interface AmulStockHistoryEntry extends AmulMovement {
+  stockBefore: number;
+  stockAfter: number;
+}
+
+export interface AmulTodayStockSummary {
+  productId: string;
+  stockBeforeToday: number;
+  quantityAddedToday: number;
+}
+
 export interface AmulReport {
   period: AmulReportPeriod;
   from: string;
@@ -126,10 +137,10 @@ export interface ExternalBarcodeLookupResponse {
 }
 
 export type AmulProductInput = Omit<AmulProduct, '_id' | 'createdAt'>;
-export type AmulProductCreate = Omit<AmulProductInput, 'currentStock' | 'isActive'> & {
+export type AmulProductCreate = Omit<AmulProductInput, 'currentStock' | 'isActive' | 'expiryDate'> & {
   initialQuantity: number;
 };
-export type AmulProductUpdate = Omit<AmulProductInput, 'currentStock'>;
+export type AmulProductUpdate = Omit<AmulProductInput, 'currentStock' | 'expiryDate'>;
 
 @Injectable({ providedIn: 'root' })
 export class AmulService {
@@ -155,15 +166,14 @@ export class AmulService {
     return this.http.post<AmulProduct>(`${this.API}/products`, product);
   }
 
-  updateProduct(id: string, product: AmulProductUpdate): Observable<AmulProduct> {
+  updateProduct(id: string, product: Partial<AmulProductUpdate>): Observable<AmulProduct> {
     return this.http.put<AmulProduct>(`${this.API}/products/${id}`, product);
   }
 
   createPurchase(purchase: {
     productId: string;
     quantity: number;
-    purchasePrice: number;
-    expiryDate?: string | null;
+    purchasePrice?: number;
   }): Observable<AmulMovement> {
     return this.http.post<AmulMovement>(`${this.API}/purchases`, purchase);
   }
@@ -178,6 +188,22 @@ export class AmulService {
 
   getMovements(): Observable<AmulMovement[]> {
     return this.http.get<AmulMovement[]>(`${this.API}/movements`);
+  }
+
+  getTodayStockSummary(): Observable<AmulTodayStockSummary[]> {
+    return this.http.get<AmulTodayStockSummary[]>(`${this.API}/stock-receipts/today`);
+  }
+
+  getProductStockHistory(
+    productId: string,
+    from: string,
+    to: string
+  ): Observable<AmulStockHistoryEntry[]> {
+    const params = new HttpParams().set('from', from).set('to', to);
+    return this.http.get<AmulStockHistoryEntry[]>(
+      `${this.API}/products/${encodeURIComponent(productId)}/stock-history`,
+      { params }
+    );
   }
 
   getInventorySummary(): Observable<AmulInventorySummary[]> {

@@ -1,6 +1,7 @@
 const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');
 const amulManagerMiddleware = require('../middleware/amulManagerMiddleware');
+const amulStockReceiveMiddleware = require('../middleware/amulStockReceiveMiddleware');
 const businessUnitMiddleware = require('../middleware/businessUnitMiddleware');
 const {
   getProducts,
@@ -15,7 +16,9 @@ const {
   getReport,
   getTodaySales,
   getInventorySummary,
-  getMovements
+  getMovements,
+  getProductStockHistory,
+  getTodayStockSummary
 } = require('../controllers/amulController');
 
 const router = express.Router();
@@ -24,11 +27,13 @@ router.use(authMiddleware, businessUnitMiddleware('amul'));
 router.get('/products/barcode/:barcode/external', lookupExternalBarcode);
 router.get('/products/barcode/:barcode', getProductByBarcode);
 router.get('/products', getProducts);
+router.get('/stock-receipts/today', getTodayStockSummary);
 router.post('/products', amulManagerMiddleware, createProduct);
 router.put('/products/:id', amulManagerMiddleware, updateProduct);
-router.post('/purchases', amulManagerMiddleware, createPurchase);
+router.post('/purchases', amulStockReceiveMiddleware, createPurchase);
 router.post('/inventory/adjustments', amulManagerMiddleware, createStockAdjustment);
 router.get('/inventory/summary', amulManagerMiddleware, getInventorySummary);
+router.get('/products/:id/stock-history', amulManagerMiddleware, getProductStockHistory);
 router.get('/movements', amulManagerMiddleware, getMovements);
 router.post('/sales', createSale);
 router.get('/sales/today', getTodaySales);

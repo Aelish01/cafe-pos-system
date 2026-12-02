@@ -14,6 +14,14 @@ export class AmulTodaySales implements OnInit {
   summary: AmulTodaySummary | null = null;
   loading = true;
 
+  get totalDiscount(): number {
+    const discountCents = this.summary?.sales.reduce(
+      (total, sale) => total + Math.round(sale.discountAmount * 100),
+      0
+    ) ?? 0;
+    return discountCents / 100;
+  }
+
   constructor(
     private amulService: AmulService,
     private snackBar: MatSnackBar,

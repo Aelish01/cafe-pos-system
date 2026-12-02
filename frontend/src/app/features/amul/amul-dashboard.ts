@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 import {
   AmulInventorySummary,
@@ -13,7 +14,7 @@ import {
 @Component({
   selector: 'app-amul-dashboard',
   standalone: true,
-  imports: [CommonModule, MatSnackBarModule, RouterLink],
+  imports: [CommonModule, MatSnackBarModule, MatTabsModule, RouterLink],
   templateUrl: './amul-dashboard.html'
 })
 export class AmulDashboard implements OnInit {

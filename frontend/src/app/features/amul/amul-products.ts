@@ -4,12 +4,16 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin, timeout } from 'rxjs';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { AuthService } from '../../core/services/auth';
 import {
   AMUL_CATEGORIES,
   AmulCategory,
   AmulInventorySummary,
+  AmulTodayStockSummary,
+  AmulMovement,
   AmulProduct,
   AmulProductCreate,
+  AmulStockHistoryEntry,
   AmulProductUpdate,
   AmulService,
   ExternalBarcodeProduct
@@ -35,19 +39,28 @@ export class AmulProducts implements OnInit {
     sellingPrice: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0.01)]),
     initialQuantity: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0)]),
     minStock: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0)]),
-    expiryDate: this.fb.control<string | null>(null),
     category: this.fb.nonNullable.control<AmulCategory>(AMUL_CATEGORIES[0]),
     isActive: this.fb.nonNullable.control(true)
   });
   readonly receiveForm = this.fb.group({
-    quantity: this.fb.nonNullable.control(1, [Validators.required, Validators.min(1)]),
-    purchasePrice: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0.01)]),
-    expiryDate: this.fb.control<string | null>(null)
+    quantity: this.fb.nonNullable.control(1, [
+      Validators.required,
+      Validators.min(1),
+      Validators.pattern(/^[1-9]\d*$/)
+    ]),
+    purchasePrice: this.fb.control<number | null>(null, Validators.min(0.01))
   });
   products: AmulProduct[] = [];
   inventory: AmulInventorySummary[] = [];
+  todayStockSummary = new Map<string, AmulTodayStockSummary>();
   editingId: string | null = null;
+  editingProduct: AmulProduct | null = null;
   matchedBarcodeProduct: AmulProduct | null = null;
+  stockHistoryProduct: AmulProduct | null = null;
+  stockHistory: AmulStockHistoryEntry[] = [];
+  stockHistoryLoading = false;
+  stockHistoryFrom = '';
+  stockHistoryTo = '';
   searchText = '';
   stockFilter: StockFilter = 'all';
   sortBy: ProductSort = 'name';
@@ -61,6 +74,7 @@ export class AmulProducts implements OnInit {
 
   constructor(
     private amulService: AmulService,
+    private authService: AuthService,
     private snackBar: MatSnackBar,
     private cdr: ChangeDetectorRef
   ) {}
@@ -81,7 +95,7 @@ export class AmulProducts implements OnInit {
         (this.stockFilter === 'available' && product.currentStock > 0) ||
         (this.stockFilter === 'low' && product.currentStock > 0 && product.currentStock <= product.minStock) ||
         (this.stockFilter === 'out' && product.currentStock === 0);
-      return matchesSearch && matchesStock && !!item;
+      return matchesSearch && matchesStock && (!this.canManageAmul || !!item);
     });
 
     return filtered.sort((a, b) => {
@@ -96,11 +110,28 @@ export class AmulProducts implements OnInit {
     });
   }
 
+  get canManageAmul(): boolean {
+    return this.authService.canManageAmul();
+  }
+
+  get projectedStockAfterReceive(): number {
+    return (this.editingProduct?.currentStock || 0) + Number(this.receiveForm.controls.quantity.value || 0);
+  }
+
   inventoryFor(product: AmulProduct): AmulInventorySummary | undefined {
     return this.inventory.find(item => item.productId === product._id);
   }
 
+  stockSummaryFor(product: AmulProduct): AmulTodayStockSummary {
+    return this.todayStockSummary.get(product._id) || {
+      productId: product._id,
+      stockBeforeToday: product.currentStock,
+      quantityAddedToday: 0
+    };
+  }
+
   openAddProduct(): void {
+    if (!this.canManageAmul) return;
     this.resetForm();
     this.showProductModal = true;
     setTimeout(() => this.barcodeInput?.nativeElement.focus(), 0);
@@ -114,6 +145,7 @@ export class AmulProducts implements OnInit {
 
   checkScannedBarcode(event: Event): void {
     event.preventDefault();
+    if (!this.canManageAmul) return;
     const barcode = this.form.controls.barcode.value.trim().toUpperCase();
     this.form.controls.barcode.setValue(barcode);
     this.matchedBarcodeProduct = null;
@@ -128,7 +160,6 @@ export class AmulProducts implements OnInit {
       sellingPrice: 0,
       initialQuantity: 0,
       minStock: 0,
-      expiryDate: null,
       category: AMUL_CATEGORIES[0],
       isActive: true
     });
@@ -142,7 +173,6 @@ export class AmulProducts implements OnInit {
             purchasePrice: product.purchasePrice,
             sellingPrice: product.sellingPrice,
             minStock: product.minStock,
-            expiryDate: product.expiryDate ? product.expiryDate.slice(0, 10) : null,
             category: product.category,
             isActive: product.isActive
           });
@@ -155,14 +185,12 @@ export class AmulProducts implements OnInit {
             purchasePrice: product.purchasePrice,
             sellingPrice: product.sellingPrice,
             minStock: product.minStock,
-            expiryDate: product.expiryDate ? product.expiryDate.slice(0, 10) : null,
             category: product.category,
             isActive: product.isActive
           });
           this.receiveForm.reset({
             quantity: 1,
-            purchasePrice: product.purchasePrice,
-            expiryDate: null
+            purchasePrice: product.purchasePrice
           });
           this.barcodeLookupMessage = `${product.name} is already registered. Receive stock against this product instead of creating a duplicate.`;
         }
@@ -188,21 +216,29 @@ export class AmulProducts implements OnInit {
   }
 
   receiveMatchedStock(): void {
+    if (!this.canManageAmul && !this.editingProduct) return;
     this.receiveForm.markAllAsTouched();
-    if (this.receiveForm.invalid || this.saving || !this.matchedBarcodeProduct) return;
+    const product = this.matchedBarcodeProduct || this.editingProduct;
+    if (this.receiveForm.invalid || this.saving || !product) return;
     const value = this.receiveForm.getRawValue();
     this.saving = true;
     this.amulService.createPurchase({
-      productId: this.matchedBarcodeProduct._id,
+      productId: product._id,
       quantity: Number(value.quantity),
-      purchasePrice: Number(value.purchasePrice),
-      expiryDate: value.expiryDate || null
+      ...(this.canManageAmul && value.purchasePrice !== null
+        ? { purchasePrice: Number(value.purchasePrice) }
+        : {})
     }).subscribe({
       next: movement => {
         this.saving = false;
         this.snackBar.open(`${movement.quantity} units added to ${movement.productName}`, 'Close', { duration: 3500 });
-        this.showProductModal = false;
-        this.resetForm();
+        if (this.matchedBarcodeProduct || !this.canManageAmul) {
+          this.showProductModal = false;
+          this.resetForm();
+        } else {
+          this.editingProduct = { ...product, currentStock: product.currentStock + movement.quantity };
+          this.receiveForm.reset({ quantity: 0, purchasePrice: null });
+        }
         this.loadProducts();
         this.cdr.markForCheck();
       },
@@ -216,8 +252,14 @@ export class AmulProducts implements OnInit {
 
   editProduct(product: AmulProduct): void {
     this.editingId = product._id;
+    this.editingProduct = product;
     this.formError = '';
     this.matchedBarcodeProduct = null;
+    if (!this.canManageAmul) {
+      this.receiveForm.reset({ quantity: 0, purchasePrice: null });
+      this.showProductModal = true;
+      return;
+    }
     this.form.patchValue({
       name: product.name,
       barcode: product.barcode,
@@ -225,10 +267,10 @@ export class AmulProducts implements OnInit {
       sellingPrice: product.sellingPrice,
       initialQuantity: 0,
       minStock: product.minStock,
-      expiryDate: product.expiryDate ? product.expiryDate.slice(0, 10) : null,
       category: product.category,
       isActive: product.isActive
     });
+    this.receiveForm.reset({ quantity: 0, purchasePrice: null });
     this.showProductModal = true;
     setTimeout(() => this.barcodeInput?.nativeElement.focus(), 0);
   }
@@ -236,24 +278,27 @@ export class AmulProducts implements OnInit {
   saveProduct(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.saving || this.matchedBarcodeProduct) return;
+    if (!this.canManageAmul && !this.editingId) return;
 
     const value = this.form.getRawValue();
-    const payload: AmulProductUpdate = {
+    const productFields: Omit<AmulProductUpdate, 'isActive'> = {
       name: value.name.trim(),
       barcode: value.barcode.trim().toUpperCase(),
       purchasePrice: Number(value.purchasePrice),
       sellingPrice: Number(value.sellingPrice),
       minStock: Number(value.minStock),
-      expiryDate: value.expiryDate || null,
-      category: value.category,
-      isActive: value.isActive
+      category: value.category
+    };
+    const payload: Partial<AmulProductUpdate> = {
+      ...productFields,
+      ...(this.canManageAmul ? { isActive: value.isActive } : {})
     };
     this.saving = true;
     this.formError = '';
     const request = this.editingId
       ? this.amulService.updateProduct(this.editingId, payload)
       : this.amulService.createProduct({
-          ...payload,
+          ...productFields,
           initialQuantity: Number(value.initialQuantity)
         } satisfies AmulProductCreate);
     request.subscribe({
@@ -289,33 +334,117 @@ export class AmulProducts implements OnInit {
       sellingPrice: 0,
       initialQuantity: 0,
       minStock: 0,
-      expiryDate: null,
       category: AMUL_CATEGORIES[0],
       isActive: true
     });
+    this.editingProduct = null;
+    this.receiveForm.reset({ quantity: 0, purchasePrice: null });
+  }
+
+  openStockHistory(product: AmulProduct): void {
+    if (!this.canManageAmul) return;
+    this.stockHistoryProduct = product;
+    this.stockHistory = [];
+    this.setRecentStockHistoryRange();
+    this.loadStockHistory();
+  }
+
+  applyStockHistoryRange(): void {
+    if (!this.stockHistoryProduct) return;
+    if (!this.stockHistoryFrom || !this.stockHistoryTo || this.stockHistoryFrom > this.stockHistoryTo) {
+      this.snackBar.open('Choose a valid date range with the start date on or before the end date.', 'Close', { duration: 3500 });
+      return;
+    }
+    this.loadStockHistory();
+  }
+
+  resetStockHistoryRange(): void {
+    this.setRecentStockHistoryRange();
+    this.loadStockHistory();
+  }
+
+  private setRecentStockHistoryRange(): void {
+    const today = new Date();
+    const from = new Date(today);
+    from.setDate(today.getDate() - 4);
+    this.stockHistoryFrom = this.toLocalDateInputValue(from);
+    this.stockHistoryTo = this.toLocalDateInputValue(today);
+  }
+
+  private toLocalDateInputValue(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  private loadStockHistory(): void {
+    if (!this.stockHistoryProduct) return;
+    this.stockHistoryLoading = true;
+    this.stockHistory = [];
+    this.amulService.getProductStockHistory(
+      this.stockHistoryProduct._id,
+      this.stockHistoryFrom,
+      this.stockHistoryTo
+    ).subscribe({
+      next: movements => {
+        this.stockHistory = movements;
+        this.stockHistoryLoading = false;
+        this.cdr.markForCheck();
+      },
+      error: error => {
+        this.stockHistoryLoading = false;
+        this.stockHistoryProduct = null;
+        this.snackBar.open(error.error?.message || 'Could not load product stock history', 'Close', { duration: 4500 });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  closeStockHistory(): void {
+    this.stockHistoryProduct = null;
+    this.stockHistory = [];
   }
 
   loadProducts(): void {
     this.loading = true;
+    if (this.canManageAmul) {
+      forkJoin({
+        products: this.amulService.getProducts(),
+        inventory: this.amulService.getInventorySummary()
+      }).subscribe({
+        next: ({ products, inventory }) => {
+          this.products = products;
+          this.inventory = inventory;
+          this.loading = false;
+          this.cdr.markForCheck();
+        },
+        error: error => this.handleProductLoadError(error)
+      });
+      return;
+    }
     forkJoin({
       products: this.amulService.getProducts(),
-      inventory: this.amulService.getInventorySummary()
+      receipts: this.amulService.getTodayStockSummary()
     }).subscribe({
-      next: ({ products, inventory }) => {
+      next: ({ products, receipts }) => {
         this.products = products;
-        this.inventory = inventory;
+        this.inventory = [];
+        this.todayStockSummary = new Map(receipts.map(summary => [summary.productId, summary]));
         this.loading = false;
         this.cdr.markForCheck();
       },
-      error: error => {
-        this.loading = false;
-        const message = this.isApiRouteMissing(error)
-          ? 'Amul product API is not deployed on the server. Deploy the latest backend.'
-          : error.error?.message || 'Could not load products';
-        this.snackBar.open(message, 'Close', { duration: 6000 });
-        this.cdr.markForCheck();
-      }
+      error: error => this.handleProductLoadError(error)
     });
+  }
+
+  private handleProductLoadError(error: HttpErrorResponse): void {
+    this.loading = false;
+    const message = this.isApiRouteMissing(error)
+      ? 'Amul product API is not deployed on the server. Deploy the latest backend.'
+      : error.error?.message || 'Could not load products';
+    this.snackBar.open(message, 'Close', { duration: 6000 });
+    this.cdr.markForCheck();
   }
 
   private isProductNotFound(error: HttpErrorResponse): boolean {

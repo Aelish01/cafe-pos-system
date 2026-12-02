@@ -54,7 +54,7 @@ export const routes: Routes = [
       { path: 'today-sales', component: AmulTodaySales },
       { path: 'manager', component: AmulManager, canActivate: [amulManagerGuard] },
       { path: 'scanner-test', component: BarcodeTest },
-      { path: 'products', component: AmulProducts, canActivate: [amulManagerGuard] },
+      { path: 'products', component: AmulProducts },
       { path: 'inventory', component: AmulInventory, canActivate: [amulManagerGuard] },
       { path: 'reports', component: AmulDashboard, canActivate: [amulManagerGuard] },
     ]
