@@ -1,9 +1,26 @@
+const mongoose = require('mongoose');
 const Bill = require('../models/Bill');
 const MenuItem = require('../models/MenuItem');
 
 exports.createBill = async (req, res) => {
   try {
-    const { items, paymentMethod } = req.body;
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const { items, paymentMethod, clientOperationId, offlineSnapshot } = body;
+
+    if (clientOperationId !== undefined &&
+      (typeof clientOperationId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientOperationId))) {
+      return res.status(400).json({ message: 'clientOperationId must be a UUID v4' });
+    }
+    if (offlineSnapshot !== undefined && typeof offlineSnapshot !== 'boolean') {
+      return res.status(400).json({ message: 'offlineSnapshot must be true or false' });
+    }
+    if (offlineSnapshot && !clientOperationId) {
+      return res.status(400).json({ message: 'clientOperationId is required for offline bill sync' });
+    }
+    if (clientOperationId) {
+      const existingBill = await Bill.findOne({ clientOperationId, createdBy: req.user.id });
+      if (existingBill) return res.status(200).json(existingBill);
+    }
 
     if (!['cash', 'online'].includes(paymentMethod)) {
       return res.status(400).json({ message: 'Payment method must be cash or online' });
@@ -20,36 +37,65 @@ exports.createBill = async (req, res) => {
     
     for (const item of items) {
       // Validate item structure
-      if (!item.menuItemId) {
+      if (!item.menuItemId || !mongoose.isValidObjectId(item.menuItemId)) {
         return res.status(400).json({ message: 'Each item must have a menuItemId' });
       }
-      if (!item.quantity || typeof item.quantity !== 'number' || item.quantity <= 0) {
+      if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
         return res.status(400).json({ message: 'Each item must have a positive quantity' });
       }
-      
-      const menuItem = await MenuItem.findById(item.menuItemId);
-      if (!menuItem) {
-        return res.status(400).json({ message: `Menu item ${item.menuItemId} not found` });
+
+      if (offlineSnapshot) {
+        if (typeof item.name !== 'string' || !item.name.trim() ||
+          typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price <= 0 ||
+          (item.originalPrice !== undefined &&
+            (typeof item.originalPrice !== 'number' || !Number.isFinite(item.originalPrice) || item.originalPrice <= item.price)) ||
+          (item.image !== undefined && typeof item.image !== 'string')) {
+          return res.status(400).json({ message: 'Offline bill item snapshot is invalid' });
+        }
+        const menuItem = await MenuItem.findById(item.menuItemId);
+        const currentPrice = menuItem?.discountPrice ?? menuItem?.price;
+        const expectedOriginalPrice = menuItem?.discountPrice != null ? menuItem.price : undefined;
+        if (!menuItem || !menuItem.available ||
+          item.name.trim() !== menuItem.name ||
+          Math.round(item.price * 100) !== Math.round(currentPrice * 100) ||
+          (item.originalPrice === undefined ? expectedOriginalPrice !== undefined :
+            Math.round(item.originalPrice * 100) !== Math.round(expectedOriginalPrice * 100))) {
+          return res.status(409).json({
+            message: `Menu item ${item.name} changed while offline. Review the bill before syncing.`
+          });
+        }
+        totalAmount += currentPrice * item.quantity;
+        billItems.push({
+          menuItemId: menuItem._id,
+          name: menuItem.name,
+          price: currentPrice,
+          originalPrice: expectedOriginalPrice,
+          image: item.image || menuItem.image || '',
+          quantity: item.quantity
+        });
+      } else {
+        const menuItem = await MenuItem.findById(item.menuItemId);
+        if (!menuItem) {
+          return res.status(400).json({ message: `Menu item ${item.menuItemId} not found` });
+        }
+        if (!menuItem.available) {
+          return res.status(400).json({ message: `Menu item ${menuItem.name} is not available` });
+        }
+        const unitPrice = menuItem.discountPrice ?? menuItem.price;
+        totalAmount += unitPrice * item.quantity;
+        billItems.push({
+          menuItemId: menuItem._id,
+          name: menuItem.name,
+          price: unitPrice,
+          originalPrice: menuItem.discountPrice != null ? menuItem.price : undefined,
+          image: menuItem.image || '',
+          quantity: item.quantity
+        });
       }
-      if (!menuItem.available) {
-        return res.status(400).json({ message: `Menu item ${menuItem.name} is not available` });
-      }
-      
-      const unitPrice = menuItem.discountPrice ?? menuItem.price;
-      const itemTotal = unitPrice * item.quantity;
-      totalAmount += itemTotal;
-      
-      billItems.push({
-        menuItemId: menuItem._id,
-        name: menuItem.name,
-        price: unitPrice,
-        originalPrice: menuItem.discountPrice != null ? menuItem.price : undefined,
-        image: menuItem.image || '',
-        quantity: item.quantity
-      });
     }
     
     const bill = new Bill({
+      clientOperationId,
       items: billItems,
       totalAmount,
       paymentMethod,
@@ -62,6 +108,14 @@ exports.createBill = async (req, res) => {
     
     res.status(201).json(populatedBill);
   } catch (err) {
+    if (err?.code === 11000 && req.body?.clientOperationId) {
+      const existingBill = await Bill.findOne({
+        clientOperationId: req.body.clientOperationId,
+        createdBy: req.user.id
+      });
+      if (existingBill) return res.status(200).json(existingBill);
+      return res.status(409).json({ message: 'Bill sync identifier conflicts with another bill' });
+    }
     res.status(500).json({ message: 'Server error', error: err.message });
   }
 };

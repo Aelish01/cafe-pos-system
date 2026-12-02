@@ -1,7 +1,9 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Observable, catchError, concatMap, defer, from, map, of, switchMap, throwError } from 'rxjs';
 import { getApiBaseUrl } from './api-url';
+import { OfflineDatabase, OfflineOperationStatus } from './offline-database';
+import { OfflineSyncService } from './offline-sync';
 
 export const AMUL_CATEGORIES = [
   'Amul Gold Milk',
@@ -58,9 +60,12 @@ export interface AmulSale {
   totalAmount: number;
   grossProfit: number;
   paymentMethod: AmulPaymentMethod;
-  paymentStatus: 'paid';
+  paymentStatus: 'paid' | 'pendingSync';
   createdByName: string;
   createdAt: string;
+  clientOperationId?: string;
+  syncState?: OfflineOperationStatus;
+  syncError?: string;
 }
 
 export interface AmulMovement {
@@ -146,10 +151,30 @@ export type AmulProductUpdate = Omit<AmulProductInput, 'currentStock' | 'expiryD
 export class AmulService {
   private readonly API = `${getApiBaseUrl()}/amul`;
 
-  constructor(private http: HttpClient) {}
+  constructor(
+    private http: HttpClient,
+    private offlineDatabase: OfflineDatabase,
+    private offlineSync: OfflineSyncService
+  ) {}
 
   getProducts(): Observable<AmulProduct[]> {
-    return this.http.get<AmulProduct[]>(`${this.API}/products`);
+    if (!this.offlineDatabase.available) return this.http.get<AmulProduct[]>(`${this.API}/products`);
+    return defer(() => from(this.offlineDatabase.getMaster<AmulProduct[]>('amul-products'))).pipe(
+      switchMap(cached => {
+        if (!this.offlineSync.isOnline) {
+          return cached ? of(cached) : throwError(() => new Error('Amul products are not cached on this device yet'));
+        }
+        return this.http.get<AmulProduct[]>(`${this.API}/products`).pipe(
+          catchError((error: HttpErrorResponse) => {
+            if (this.offlineSync.isTransientError(error)) this.offlineSync.markConnectionUnavailable();
+            return cached && this.offlineSync.isTransientError(error) ? of(cached) : throwError(() => error);
+          })
+        );
+      }),
+      switchMap(products => from(this.offlineDatabase.saveMaster('amul-products', products)).pipe(
+        switchMap(() => of(products))
+      ))
+    );
   }
 
   getProductByBarcode(barcode: string): Observable<AmulProduct> {
@@ -163,11 +188,17 @@ export class AmulService {
   }
 
   createProduct(product: AmulProductCreate): Observable<AmulProduct> {
-    return this.http.post<AmulProduct>(`${this.API}/products`, product);
+    return this.http.post<AmulProduct>(`${this.API}/products`, product).pipe(
+      concatMap(saved => from(this.updateCachedProducts(products => [...products, saved])).pipe(map(() => saved)))
+    );
   }
 
   updateProduct(id: string, product: Partial<AmulProductUpdate>): Observable<AmulProduct> {
-    return this.http.put<AmulProduct>(`${this.API}/products/${id}`, product);
+    return this.http.put<AmulProduct>(`${this.API}/products/${id}`, product).pipe(
+      concatMap(saved => from(this.updateCachedProducts(products =>
+        products.map(current => current._id === id ? saved : current)
+      )).pipe(map(() => saved)))
+    );
   }
 
   createPurchase(purchase: {
@@ -175,7 +206,17 @@ export class AmulService {
     quantity: number;
     purchasePrice?: number;
   }): Observable<AmulMovement> {
-    return this.http.post<AmulMovement>(`${this.API}/purchases`, purchase);
+    return this.http.post<AmulMovement>(`${this.API}/purchases`, purchase).pipe(
+      concatMap(movement => from(this.updateCachedProducts(products =>
+        products.map(product => product._id === movement.productId
+          ? {
+              ...product,
+              currentStock: product.currentStock + movement.quantity,
+              purchasePrice: movement.unitCost
+            }
+          : product)
+      )).pipe(map(() => movement)))
+    );
   }
 
   createStockAdjustment(adjustment: {
@@ -183,7 +224,17 @@ export class AmulService {
     quantityChange: number;
     reason: string;
   }): Observable<AmulMovement> {
-    return this.http.post<AmulMovement>(`${this.API}/inventory/adjustments`, adjustment);
+    return this.http.post<AmulMovement>(`${this.API}/inventory/adjustments`, adjustment).pipe(
+      concatMap(movement => from(this.updateCachedProducts(products =>
+        products.map(product => product._id === movement.productId
+          ? {
+              ...product,
+              currentStock: product.currentStock +
+                (movement.direction === 'out' ? -movement.quantity : movement.quantity)
+            }
+          : product)
+      )).pipe(map(() => movement)))
+    );
   }
 
   getMovements(): Observable<AmulMovement[]> {
@@ -211,11 +262,64 @@ export class AmulService {
   }
 
   createSale(sale: {
-    items: Array<{ productId: string; quantity: number }>;
+    items: Array<{
+      productId: string;
+      quantity: number;
+      name?: string;
+      barcode?: string;
+      unitPrice?: number;
+      purchasePrice?: number;
+    }>;
     discountAmount: number;
     paymentMethod: AmulPaymentMethod;
   }): Observable<AmulSale> {
-    return this.http.post<AmulSale>(`${this.API}/sales`, sale);
+    return this.offlineSync.submit<AmulSale>({
+      entityType: 'amul-sale',
+      endpoint: '/amul/sales',
+      payload: sale,
+      createLocalRecord: async (clientOperationId, status, error) => {
+        const products = await this.offlineDatabase.getMaster<AmulProduct[]>('amul-products');
+        if (!products) throw new Error('Amul products are not cached on this device yet; connect and load them before billing offline');
+        const productById = new Map(products.map(product => [product._id, product]));
+        const items = sale.items.map(line => {
+          const product = productById.get(line.productId);
+          if (!product) throw new Error('A cart product is missing from the cached catalogue; refresh before billing offline');
+          return {
+            productId: line.productId,
+            name: product.name,
+            barcode: product.barcode,
+            quantity: line.quantity,
+            unitPrice: product.sellingPrice,
+            purchasePrice: product.purchasePrice,
+            lineTotal: product.sellingPrice * line.quantity
+          };
+        });
+        const subtotal = items.reduce((total, item) => total + item.lineTotal, 0);
+        return {
+          _id: `local-${clientOperationId}`,
+          invoiceNumber: `PENDING-${clientOperationId.slice(0, 8).toUpperCase()}`,
+          items,
+          subtotal,
+          discountAmount: sale.discountAmount,
+          totalAmount: Math.max(0, subtotal - sale.discountAmount),
+          grossProfit: items.reduce((total, item) => total + (item.unitPrice - item.purchasePrice) * item.quantity, 0) - sale.discountAmount,
+          paymentMethod: sale.paymentMethod,
+          paymentStatus: 'pendingSync',
+          createdByName: '',
+          createdAt: new Date().toISOString(),
+          clientOperationId,
+          syncState: status,
+          ...(error ? { syncError: error } : {})
+        };
+      }
+    }).pipe(
+      concatMap(sale => sale.syncState
+        ? of(sale)
+        : from(this.updateCachedProducts(products => products.map(product => {
+            const sold = sale.items.find(item => item.productId === product._id)?.quantity || 0;
+            return sold ? { ...product, currentStock: Math.max(0, product.currentStock - sold) } : product;
+          }))).pipe(map(() => sale))
+    ));
   }
 
   getReport(period: AmulReportPeriod): Observable<AmulReport> {
@@ -225,11 +329,72 @@ export class AmulService {
   }
 
   getTodaySales(): Observable<AmulTodaySummary> {
-    return this.http.get<AmulTodaySummary>(`${this.API}/sales/today`);
+    if (!this.offlineDatabase.available) return this.http.get<AmulTodaySummary>(`${this.API}/sales/today`);
+    const remoteSummary = this.offlineSync.isOnline
+      ? this.http.get<AmulTodaySummary>(`${this.API}/sales/today`).pipe(
+          catchError((error: HttpErrorResponse) => this.offlineSync.isTransientError(error)
+            ? from(this.offlineDatabase.getMaster<AmulTodaySummary>('amul-today-sales')).pipe(
+                map(summary => summary || this.emptyTodaySummary())
+              )
+            : throwError(() => error))
+        )
+      : from(this.offlineDatabase.getMaster<AmulTodaySummary>('amul-today-sales')).pipe(
+          map(summary => summary || this.emptyTodaySummary())
+        );
+
+    return remoteSummary.pipe(
+      switchMap(summary => from(this.offlineSync.localRecords<AmulSale>('amul-sale')).pipe(
+        map(localSales => this.mergeTodaySales(summary, localSales))
+      )),
+      switchMap(summary => from(this.offlineDatabase.saveMaster('amul-today-sales', summary)).pipe(
+        switchMap(() => of(summary))
+      ))
+    );
   }
 
   getSales(from: string, to: string): Observable<AmulSale[]> {
     const params = new HttpParams().set('from', from).set('to', to);
     return this.http.get<AmulSale[]>(`${this.API}/sales`, { params });
+  }
+
+  private async updateCachedProducts(update: (products: AmulProduct[]) => AmulProduct[]): Promise<void> {
+    if (!this.offlineDatabase.available) return;
+    try {
+      const current = await this.offlineDatabase.getMaster<AmulProduct[]>('amul-products');
+      if (current) await this.offlineDatabase.saveMaster('amul-products', update(current));
+    } catch (error) {
+      this.offlineSync.reportStorageError(error);
+    }
+  }
+
+  private emptyTodaySummary(): AmulTodaySummary {
+    return {
+      date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+      totalSales: 0,
+      totalBills: 0,
+      productsSold: 0,
+      sales: []
+    };
+  }
+
+  private mergeTodaySales(summary: AmulTodaySummary, localSales: AmulSale[]): AmulTodaySummary {
+    const remoteIds = new Set(summary.sales.map(sale => sale.clientOperationId).filter(Boolean));
+    const localToday = localSales.filter(sale =>
+      new Date(sale.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === summary.date &&
+      (!sale.clientOperationId || !remoteIds.has(sale.clientOperationId))
+    );
+    const sales = [...summary.sales, ...localToday].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    return {
+      ...summary,
+      sales,
+      totalSales: sales.reduce((total, sale) => total + sale.totalAmount, 0),
+      totalBills: sales.length,
+      productsSold: sales.reduce(
+        (total, sale) => total + sale.items.reduce((quantity, item) => quantity + item.quantity, 0),
+        0
+      )
+    };
   }
 }

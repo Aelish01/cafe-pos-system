@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AmulCartLine, AmulPaymentMethod, AmulProduct, AmulSale, AmulService } from '../../core/services/amul';
 import { AuthService } from '../../core/services/auth';
+import { OfflineSyncService } from '../../core/services/offline-sync';
 
 @Component({
   selector: 'app-amul-billing',
@@ -34,6 +35,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
   constructor(
     private amulService: AmulService,
     public authService: AuthService,
+    public offlineSync: OfflineSyncService,
     private snackBar: MatSnackBar,
     private cdr: ChangeDetectorRef
   ) {}
@@ -54,7 +56,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
     const query = this.searchControl.value.trim().toLocaleLowerCase();
     return this.products.filter(product =>
       product.isActive &&
-      product.currentStock > 0 &&
+      (product.currentStock > 0 || !this.offlineSync.isOnline) &&
       (!query || product.name.toLocaleLowerCase().includes(query) || product.barcode.toLocaleLowerCase().includes(query))
     );
   }
@@ -101,10 +103,17 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
     if (this.submitting) return false;
     const line = this.cart.find(item => item.product._id === product._id);
     const requestedQuantity = (line?.quantity ?? 0) + 1;
-    if (requestedQuantity > product.currentStock) {
+    if (requestedQuantity > product.currentStock && this.offlineSync.isOnline) {
       this.snackBar.open(`Only ${product.currentStock} ${product.name} in stock`, 'Close', { duration: 3500 });
       this.focusScanner();
       return false;
+    }
+    if (requestedQuantity > product.currentStock) {
+      this.snackBar.open(
+        `Cached stock is ${product.currentStock}. Sale is allowed offline and may need manager review after sync.`,
+        'Close',
+        { duration: 5000 }
+      );
     }
     if (line) line.quantity = requestedQuantity;
     else this.cart.push({ product, quantity: 1 });
@@ -116,11 +125,19 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
   changeQuantity(line: AmulCartLine, event: Event): void {
     if (this.submitting) return;
     const quantity = Number((event.target as HTMLInputElement).value);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > line.product.currentStock) {
+    if (!Number.isInteger(quantity) || quantity < 1 ||
+      (quantity > line.product.currentStock && this.offlineSync.isOnline)) {
       this.snackBar.open(`Enter a quantity from 1 to ${line.product.currentStock}`, 'Close', { duration: 3000 });
       this.cdr.markForCheck();
       this.focusScanner();
       return;
+    }
+    if (quantity > line.product.currentStock) {
+      this.snackBar.open(
+        `Cached stock is ${line.product.currentStock}. Sale is allowed offline and may need manager review after sync.`,
+        'Close',
+        { duration: 5000 }
+      );
     }
     line.quantity = quantity;
     this.cdr.markForCheck();
@@ -164,7 +181,14 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
 
     this.submitting = true;
     const payload = {
-      items: this.cart.map(line => ({ productId: line.product._id, quantity: line.quantity })),
+      items: this.cart.map(line => ({
+        productId: line.product._id,
+        quantity: line.quantity,
+        name: line.product.name,
+        barcode: line.product.barcode,
+        unitPrice: line.product.sellingPrice,
+        purchasePrice: line.product.purchasePrice
+      })),
       discountAmount: this.discountAmount,
       paymentMethod: this.paymentMethod
     };
@@ -174,9 +198,22 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
         this.lastSale = sale;
         this.cart = [];
         this.discountControl.setValue(0);
-        this.scanMessage = `Sale complete — invoice ${sale.invoiceNumber}`;
+        const queued = sale.syncState && sale.syncState !== 'synced';
+        this.scanMessage = queued
+          ? sale.syncState === 'needsReview'
+            ? `Saved on this device — manager review needed (${sale.syncError || 'stock conflict'})`
+            : `Saved offline — invoice ${sale.invoiceNumber} will sync when online`
+          : `Sale complete — invoice ${sale.invoiceNumber}`;
         this.scanIsError = false;
-        this.snackBar.open(`Sale completed: ${sale.invoiceNumber}`, 'Close', { duration: 4000 });
+        this.snackBar.open(
+          queued
+            ? sale.syncState === 'needsReview'
+              ? 'Sale saved on this device. Manager review is needed before sync.'
+              : 'Sale saved on this device and will sync when online.'
+            : `Sale completed: ${sale.invoiceNumber}`,
+          'Close',
+          { duration: 5000 }
+        );
         this.loadProducts();
         this.cdr.markForCheck();
         this.printReceipt(sale);
@@ -255,6 +292,8 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
           <p>Discount <span class="right" style="float:right">- ₹${sale.discountAmount.toFixed(2)}</span></p>
           <p class="grand">TOTAL <span style="float:right">₹${sale.totalAmount.toFixed(2)}</span></p>
           <p>Payment: ${sale.paymentMethod.toUpperCase()} · ${sale.paymentStatus.toUpperCase()}</p>
+          ${sale.syncState && sale.syncState !== 'synced' ? '<p>OFFLINE SALE · PAYMENT RECORDED, NOT VERIFIED</p>' : ''}
+          ${sale.syncState === 'needsReview' ? `<p>MANAGER REVIEW: ${this.escapeHtml(sale.syncError || 'Stock conflict')}</p>` : ''}
         </section>
         <footer><p>Thank you for shopping with us!</p><p>Please visit again.</p></footer>
         <script>window.onload = () => { window.print(); window.close(); };</script>

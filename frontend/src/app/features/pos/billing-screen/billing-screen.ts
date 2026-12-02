@@ -11,6 +11,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MenuService, MenuItem } from '../../../core/services/menu';
 import { CartService } from '../../../core/services/cart';
 import { AuthService } from '../../../core/services/auth';
+import { SyncStatus } from '../../../shared/sync-status/sync-status';
 
 @Component({
   selector: 'app-billing-screen',
@@ -24,7 +25,8 @@ import { AuthService } from '../../../core/services/auth';
     MatChipsModule,
     MatToolbarModule,
     MatTooltipModule,
-    MatSnackBarModule
+    MatSnackBarModule,
+    SyncStatus
   ],
   templateUrl: './billing-screen.html',
   styleUrl: './billing-screen.scss'

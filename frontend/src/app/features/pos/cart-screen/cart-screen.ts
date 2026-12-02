@@ -9,6 +9,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth';
 import { Bill, BillService, PaymentMethod } from '../../../core/services/bill';
 import { CartService } from '../../../core/services/cart';
+import { SyncStatus } from '../../../shared/sync-status/sync-status';
 
 @Component({
   selector: 'app-cart-screen',
@@ -20,7 +21,8 @@ import { CartService } from '../../../core/services/cart';
     MatIconModule,
     FormsModule,
     MatSnackBarModule,
-    MatToolbarModule
+    MatToolbarModule,
+    SyncStatus
   ],
   templateUrl: './cart-screen.html',
   styleUrl: './cart-screen.scss'
@@ -44,7 +46,11 @@ export class CartScreen {
     const payload = {
       items: this.cartService.items.map(({ item, quantity }) => ({
         menuItemId: item._id!,
-        quantity
+        quantity,
+        name: item.name,
+        price: this.cartService.getUnitPrice(item),
+        ...(item.discountPrice != null ? { originalPrice: item.price } : {}),
+        image: item.image || ''
       })),
       paymentMethod: this.paymentMethod
     };
@@ -53,7 +59,13 @@ export class CartScreen {
       next: bill => {
         this.isGenerating = false;
         this.cartService.clear();
-        this.snackBar.open('Bill generated!', 'Close', { duration: 3000 });
+        this.snackBar.open(
+          bill.syncState && bill.syncState !== 'synced'
+            ? 'Bill saved on this device and will sync when online'
+            : 'Bill generated!',
+          'Close',
+          { duration: 3500 }
+        );
         this.cdr.markForCheck();
         this.printReceipt(bill);
       },
@@ -101,7 +113,8 @@ export class CartScreen {
             <h2>☕ HAPPINESS CAFE</h2>
             <p>${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</p>
             ${seller ? `<p>Served by: ${seller.name}</p>` : ''}
-            <p>Payment: ${bill.paymentMethod === 'online' ? 'Online' : 'Cash'}</p>
+            <p>Payment: ${bill.paymentMethod === 'online' ? 'Online' : 'Cash'}${bill.syncState && bill.syncState !== 'synced' ? ' (recorded, not verified)' : ''}</p>
+            ${bill.syncState && bill.syncState !== 'synced' ? '<p>OFFLINE BILL · SYNC PENDING</p>' : ''}
           </div>
           <div class="divider"></div>
           <table>

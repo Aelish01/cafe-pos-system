@@ -70,7 +70,14 @@
             </td>
             <td>{{ sale.paymentMethod | uppercase }}</td>
             <td class="right">₹{{ sale.discountAmount.toFixed(2) }}</td>
-            <td><span class="amul-badge">{{ sale.paymentStatus | titlecase }}</span></td>
+            <td>
+              <span class="amul-badge warning" *ngIf="sale.syncState && sale.syncState !== 'synced'">
+                {{ sale.syncState === 'needsReview' ? 'Manager review' : 'Sync pending' }}
+              </span>
+              <span class="amul-badge" *ngIf="!sale.syncState || sale.syncState === 'synced'">
+                {{ sale.paymentStatus | titlecase }}
+              </span>
+            </td>
             <td class="right"><strong>₹{{ sale.totalAmount.toFixed(2) }}</strong></td>
           </tr>
         </tbody>

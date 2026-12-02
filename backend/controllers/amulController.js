@@ -381,7 +381,17 @@ exports.createStockAdjustment = async (req, res) => {
 
 exports.createSale = async (req, res) => {
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-  const { items, discountAmount = 0, paymentMethod } = body;
+  const { items, discountAmount = 0, paymentMethod, clientOperationId, offlineSnapshot } = body;
+  if (clientOperationId !== undefined &&
+    (typeof clientOperationId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientOperationId))) {
+    return res.status(400).json({ message: 'clientOperationId must be a UUID v4' });
+  }
+  if (offlineSnapshot !== undefined && typeof offlineSnapshot !== 'boolean') {
+    return res.status(400).json({ message: 'offlineSnapshot must be true or false' });
+  }
+  if (offlineSnapshot && !clientOperationId) {
+    return res.status(400).json({ message: 'clientOperationId is required for offline sale sync' });
+  }
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ message: 'items must be a non-empty array' });
   }
@@ -393,6 +403,7 @@ exports.createSale = async (req, res) => {
   }
 
   const quantities = new Map();
+  const requestedItems = new Map();
   for (const item of items) {
     if (!item || !mongoose.isValidObjectId(item.productId)) {
       return res.status(400).json({ message: 'Each item must have a valid productId' });
@@ -402,10 +413,19 @@ exports.createSale = async (req, res) => {
     }
     const id = String(item.productId);
     quantities.set(id, (quantities.get(id) || 0) + item.quantity);
+    requestedItems.set(id, item);
   }
 
   let session;
   try {
+    if (clientOperationId) {
+      const existingSale = await AmulSale.findOne({
+        clientOperationId,
+        createdBy: req.user.id
+      });
+      if (existingSale) return res.status(200).json(existingSale);
+    }
+
     session = await mongoose.startSession();
     let sale;
     let invoiceConflictRetries = 0;
@@ -428,15 +448,35 @@ exports.createSale = async (req, res) => {
           let costCents = 0;
           for (const [productId, quantity] of quantities) {
             const product = productById.get(productId);
-            const unitPriceCents = Math.round(product.sellingPrice * 100);
-            const purchasePriceCents = Math.round(product.purchasePrice * 100);
+            const requestedItem = requestedItems.get(productId);
+            if (offlineSnapshot && (
+              typeof requestedItem?.name !== 'string' ||
+              typeof requestedItem.barcode !== 'string' ||
+              !isMoney(requestedItem.unitPrice, { allowZero: false }) ||
+              !isMoney(requestedItem.purchasePrice)
+            )) {
+              const error = new Error('Offline sale item snapshot is invalid');
+              error.status = 400;
+              throw error;
+            }
+            if (offlineSnapshot &&
+              (requestedItem.name.trim() !== product.name ||
+                normalizeBarcode(requestedItem.barcode) !== product.barcode ||
+                Math.round(requestedItem.unitPrice * 100) !== Math.round(product.sellingPrice * 100) ||
+                Math.round(requestedItem.purchasePrice * 100) !== Math.round(product.purchasePrice * 100))) {
+              const error = new Error(`${product.name} changed while offline. Review the sale before syncing.`);
+              error.status = 409;
+              throw error;
+            }
+            const unitPriceCents = Math.round((offlineSnapshot ? requestedItem.unitPrice : product.sellingPrice) * 100);
+            const purchasePriceCents = Math.round((offlineSnapshot ? requestedItem.purchasePrice : product.purchasePrice) * 100);
             const lineTotalCents = unitPriceCents * quantity;
             subtotalCents += lineTotalCents;
             costCents += purchasePriceCents * quantity;
             lineItems.push({
               productId: product._id,
-              name: product.name,
-              barcode: product.barcode,
+              name: offlineSnapshot ? requestedItem.name.trim() : product.name,
+              barcode: offlineSnapshot ? normalizeBarcode(requestedItem.barcode) : product.barcode,
               quantity,
               unitPrice: unitPriceCents / 100,
               purchasePrice: purchasePriceCents / 100,
@@ -454,6 +494,7 @@ exports.createSale = async (req, res) => {
           const invoiceNumber = createAmulInvoiceNumber(saleId);
           sale = new AmulSale({
             _id: saleId,
+            clientOperationId,
             invoiceNumber,
             items: lineItems,
             subtotal: subtotalCents / 100,
@@ -503,6 +544,14 @@ exports.createSale = async (req, res) => {
     }
     res.status(201).json(sale);
   } catch (error) {
+    if (clientOperationId && error?.code === 11000 && getDuplicateKeyField(error) === 'clientOperationId') {
+      const existingSale = await AmulSale.findOne({
+        clientOperationId,
+        createdBy: req.user.id
+      });
+      if (existingSale) return res.status(200).json(existingSale);
+      return res.status(409).json({ message: 'Sale sync identifier conflicts with another sale' });
+    }
     if (error.status) return res.status(error.status).json({ message: error.message });
     handleError(res, error, 'Unable to complete Amul sale');
   } finally {

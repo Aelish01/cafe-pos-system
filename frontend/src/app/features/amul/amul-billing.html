@@ -66,7 +66,7 @@
         <div class="amul-product-card-footer">
           <strong class="amul-product-price">₹{{ product.sellingPrice.toFixed(2) }}</strong>
           <button type="button" class="amul-button amul-add-product"
-            (click)="addProduct(product)" [disabled]="submitting || product.currentStock < 1">
+            (click)="addProduct(product)" [disabled]="submitting || (offlineSync.isOnline && product.currentStock < 1)">
             <span class="material-icons" aria-hidden="true">add</span>
             Add
           </button>
@@ -103,7 +103,7 @@
               <div class="amul-muted">{{ line.product.barcode }} · ₹{{ line.product.sellingPrice.toFixed(2) }}</div>
             </td>
             <td>
-              <input type="number" min="1" [max]="line.product.currentStock" [value]="line.quantity"
+              <input type="number" min="1" [max]="offlineSync.isOnline ? line.product.currentStock : null" [value]="line.quantity"
                 [attr.aria-label]="'Quantity for ' + line.product.name" (change)="changeQuantity(line, $event)" [disabled]="submitting">
             </td>
             <td class="right">₹{{ (line.product.sellingPrice * line.quantity).toFixed(2) }}</td>

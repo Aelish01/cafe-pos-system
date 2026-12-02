@@ -14,6 +14,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { BillService, Bill } from '../../../core/services/bill';
 import { CartService } from '../../../core/services/cart';
 import { AuthService } from '../../../core/services/auth';
+import { SyncStatus } from '../../../shared/sync-status/sync-status';
 
 @Component({
   selector: 'app-bills-list',
@@ -31,7 +32,8 @@ import { AuthService } from '../../../core/services/auth';
     MatExpansionModule,
     MatChipsModule,
     MatSnackBarModule,
-    DatePipe
+    DatePipe,
+    SyncStatus
   ],
   templateUrl: './bills-list.html',
   styleUrl: './bills-list.scss'

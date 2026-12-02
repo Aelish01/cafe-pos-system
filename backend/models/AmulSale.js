@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const saleSchema = new mongoose.Schema({
+  clientOperationId: { type: String, unique: true, sparse: true, immutable: true },
   invoiceNumber: { type: String, required: true, unique: true, immutable: true },
   items: [{
     productId: { type: mongoose.Schema.Types.ObjectId, ref: 'AmulProduct', immutable: true },

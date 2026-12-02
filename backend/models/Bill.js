@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const billSchema = new mongoose.Schema({
+  clientOperationId: { type: String, unique: true, sparse: true, immutable: true },
   items: [{
     menuItemId: {
       type: mongoose.Schema.Types.ObjectId,
