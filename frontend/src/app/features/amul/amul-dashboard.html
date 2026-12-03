@@ -188,7 +188,7 @@
                         (click)="deleteBill(sale)" [disabled]="sale.syncState && sale.syncState !== 'synced'"
                         [attr.aria-label]="sale.syncState && sale.syncState !== 'synced' ? 'Sync before delete' : 'Delete bill'">
                         <span class="material-icons" aria-hidden="true">delete</span>
-                        {{ sale.syncState && sale.syncState !== 'synced' ? 'Sync before delete' : 'Delete bill' }}
+                        {{ sale.syncState && sale.syncState !== 'synced' ? 'Sync before' : '' }}
                       </button>
                     </div>
                   </td>

@@ -94,11 +94,15 @@
                 {{ canManageAmul ? 'Edit' : 'Add stock' }}
               </button>
               <button *ngIf="canManageAmul" type="button" class="amul-button secondary"
-                (click)="openStockHistory(product)" [disabled]="deletingProductId !== null">Stock history</button>
+                (click)="openStockHistory(product)" [disabled]="deletingProductId !== null">
+                <span class="material-icons" aria-hidden="true">history</span>
+                  <!-- Stock history -->
+                </button>
               <button *ngIf="canManageAmul" type="button" class="amul-button danger"
                 (click)="deleteProduct(product)" [disabled]="deletingProductId !== null"
                 [attr.aria-label]="'Delete ' + product.name">
-                {{ deletingProductId === product._id ? 'Deleting...' : 'Delete' }}
+                <span class="material-icons" aria-hidden="true">delete</span>
+                <!-- {{ deletingProductId === product._id ? 'Deleting...' : 'Delete' }} -->
               </button>
             </div>
           </td>
