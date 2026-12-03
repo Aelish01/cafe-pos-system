@@ -42,6 +42,7 @@ import { AuthService } from '../../../core/services/auth';
         <mat-form-field appearance="outline" style="width:100%;margin-bottom:.75rem" *ngIf="!data">
           <mat-label>Password</mat-label>
           <input matInput type="password" formControlName="password">
+          <mat-hint>At least 6 characters</mat-hint>
         </mat-form-field>
         <mat-form-field appearance="outline" style="width:100%;margin-bottom:.75rem">
           <mat-label>Role</mat-label>
@@ -74,13 +75,14 @@ export class UserDialog {
   fb = inject(FormBuilder);
   userService = inject(UserService);
   snackBar = inject(MatSnackBar);
+  authService = inject(AuthService);
   form: FormGroup;
 
   constructor() {
     this.form = this.fb.group({
       username: [this.data?.username || '', Validators.required],
       name:     [this.data?.name || '',     Validators.required],
-      password: ['', this.data ? [] : [Validators.required]],
+      password: ['', this.data ? [] : [Validators.required, Validators.minLength(6)]],
       role:     [this.data?.role || 'seller', Validators.required],
       businessUnit: [this.data?.businessUnit || 'cafe', Validators.required]
     });
@@ -98,13 +100,24 @@ export class UserDialog {
       ? 'both'
       : this.form.value.role === 'amulAdmin' ? 'amul' : this.form.value.businessUnit;
     const payload = this.data
-      ? { name: this.form.value.name, role: this.form.value.role, businessUnit }
+      ? { username: this.form.value.username.trim(), name: this.form.value.name, role: this.form.value.role, businessUnit }
       : { ...this.form.value, businessUnit };
     const op = this.data?._id
       ? this.userService.update(this.data._id, payload)
       : this.userService.create(payload);
     op.subscribe({
-      next: () => { this.snackBar.open('User saved!', 'Close', { duration: 2500 }); this.dialogRef.close(true); },
+      next: user => {
+        if (user._id === this.authService.getUser()?.id) {
+          this.authService.updateCurrentUser({
+            username: user.username,
+            name: user.name,
+            role: user.role,
+            businessUnit: user.businessUnit
+          });
+        }
+        this.snackBar.open('User saved!', 'Close', { duration: 2500 });
+        this.dialogRef.close(true);
+      },
       error: (e) => this.snackBar.open(e.error?.message || 'Failed to save user', 'Close', { duration: 3000 })
     });
   }
@@ -115,18 +128,20 @@ export class UserDialog {
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatDialogModule],
   template: `
-    <h2 mat-dialog-title>Reset Password</h2>
+    <h2 mat-dialog-title>Change Password</h2>
     <mat-dialog-content>
+      <p *ngIf="data.username">Set a new password for @{{ data.username }}.</p>
       <form [formGroup]="form">
         <mat-form-field appearance="outline" style="width:100%">
           <mat-label>New Password</mat-label>
           <input matInput type="password" formControlName="password" required>
+          <mat-hint>At least 6 characters</mat-hint>
         </mat-form-field>
       </form>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button mat-dialog-close>Cancel</button>
-      <button mat-raised-button color="primary" (click)="save()" [disabled]="form.invalid">Reset</button>
+      <button mat-raised-button color="primary" (click)="save()" [disabled]="form.invalid">Save password</button>
     </mat-dialog-actions>
   `
 })
@@ -139,7 +154,7 @@ export class ResetPasswordDialog {
   form: FormGroup;
 
   constructor() {
-    this.form = this.fb.group({ password: ['', Validators.required] });
+    this.form = this.fb.group({ password: ['', [Validators.required, Validators.minLength(6)]] });
   }
 
   save() {
@@ -214,7 +229,11 @@ export class UserManagement implements OnInit, OnDestroy {
   }
 
   openResetPasswordDialog(user: User) {
-    const ref = this.dialog.open(ResetPasswordDialog, { width: '380px', maxWidth: '95vw', data: { id: user._id } });
+    const ref = this.dialog.open(ResetPasswordDialog, {
+      width: '380px',
+      maxWidth: '95vw',
+      data: { id: user._id, username: user.username }
+    });
     ref.afterClosed().subscribe(r => { if (r) this.loadUsers(); });
   }
 
@@ -228,6 +247,31 @@ export class UserManagement implements OnInit, OnDestroy {
     this.userService.toggleStatus(id).subscribe({
       next: () => { this.snackBar.open('Status updated', 'Close', { duration: 2500 }); this.loadUsers(); },
       error: (e) => this.snackBar.open(e.error?.message || 'Failed', 'Close', { duration: 3000 })
+    });
+  }
+
+  canDeleteUser(user: User): boolean {
+    if (!user._id || user._id === this.authService.getUser()?.id) return false;
+    return user.role !== 'admin' || this.users.filter(candidate => candidate.role === 'admin').length > 1;
+  }
+
+  deleteUser(user: User): void {
+    if (!this.canDeleteUser(user) || !user._id) return;
+    const confirmed = window.confirm(
+      `Delete ${user.name} (@${user.username})? This removes their login account. Existing bills and stock records will be retained.`
+    );
+    if (!confirmed) return;
+
+    this.userService.delete(user._id).subscribe({
+      next: response => {
+        this.snackBar.open(response.message, 'Close', { duration: 3000 });
+        this.loadUsers();
+      },
+      error: error => this.snackBar.open(
+        error.error?.message || 'Could not delete user.',
+        'Close',
+        { duration: 4500 }
+      )
     });
   }
 

@@ -57,6 +57,11 @@ export class AuthService {
     };
   }
 
+  updateCurrentUser(user: Partial<AuthUser>): void {
+    const currentUser = this.getUser();
+    if (currentUser) localStorage.setItem('user', JSON.stringify({ ...currentUser, ...user }));
+  }
+
   isLoggedIn(): boolean {
     return !!this.getToken();
   }

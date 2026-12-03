@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 
 exports.getAllUsers = async (req, res) => {
   try {
@@ -58,9 +59,13 @@ exports.createUser = async (req, res) => {
 
 exports.updateUser = async (req, res) => {
   try {
-    const { name, role } = req.body;
+    const { username, name, role } = req.body;
     const businessUnit = role === 'admin' ? 'both' :
       role === 'amulAdmin' ? 'amul' : req.body.businessUnit ?? 'cafe';
+
+    if (username !== undefined && (typeof username !== 'string' || !username.trim())) {
+      return res.status(400).json({ message: 'Username must be a non-empty string' });
+    }
     
     // Validate required fields
     if (!name || !role) {
@@ -77,9 +82,11 @@ exports.updateUser = async (req, res) => {
       return res.status(400).json({ message: 'Seller access must be either cafe or amul' });
     }
     
+    const updates = { name, role, businessUnit };
+    if (username !== undefined) updates.username = username.trim();
     const user = await User.findByIdAndUpdate(
       req.params.id,
-      { name, role, businessUnit },
+      updates,
       { new: true, runValidators: true }
     ).select('-password');
     
@@ -88,6 +95,9 @@ exports.updateUser = async (req, res) => {
     }
     res.json(user);
   } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ message: 'Username already exists' });
+    }
     res.status(500).json({ message: 'Server error', error: err.message });
   }
 };
@@ -129,6 +139,33 @@ exports.toggleUserStatus = async (req, res) => {
     const userResponse = user.toObject();
     delete userResponse.password;
     res.json(userResponse);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+};
+
+exports.deleteUser = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'A valid user ID is required' });
+    }
+
+    if (String(req.user.id) === req.params.id) {
+      return res.status(409).json({ message: 'You cannot delete your own account' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (user.role === 'admin') {
+      const adminCount = await User.countDocuments({ role: 'admin' });
+      if (adminCount <= 1) {
+        return res.status(409).json({ message: 'The last admin account cannot be deleted' });
+      }
+    }
+
+    await User.deleteOne({ _id: user._id });
+    res.json({ message: 'User deleted successfully' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }

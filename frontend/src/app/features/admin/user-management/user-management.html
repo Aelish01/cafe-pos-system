@@ -80,13 +80,17 @@
                 <button mat-icon-button color="primary" (click)="openDialog(user)" matTooltip="Edit">
                   <mat-icon>edit</mat-icon>
                 </button>
-                <button mat-icon-button color="accent" (click)="openResetPasswordDialog(user)" matTooltip="Reset password">
+                <button mat-icon-button color="accent" (click)="openResetPasswordDialog(user)" matTooltip="Change password">
                   <mat-icon>lock_reset</mat-icon>
                 </button>
                 <button mat-icon-button [color]="user.isActive ? 'warn' : 'primary'"
                         (click)="toggleStatus(user._id!)"
                         [matTooltip]="user.isActive ? 'Deactivate' : 'Activate'">
                   <mat-icon>{{ user.isActive ? 'block' : 'check_circle' }}</mat-icon>
+                </button>
+                <button mat-icon-button color="warn" (click)="deleteUser(user)"
+                        [disabled]="!canDeleteUser(user)" matTooltip="Delete user">
+                  <mat-icon>delete</mat-icon>
                 </button>
               </td>
             </ng-container>
@@ -119,11 +123,15 @@
                 <mat-icon>edit</mat-icon> Edit
               </button>
               <button mat-stroked-button color="accent" (click)="openResetPasswordDialog(user)">
-                <mat-icon>lock_reset</mat-icon>
+                <mat-icon>lock_reset</mat-icon> Change password
               </button>
               <button mat-stroked-button [color]="user.isActive ? 'warn' : 'primary'"
                       (click)="toggleStatus(user._id!)">
                 <mat-icon>{{ user.isActive ? 'block' : 'check_circle' }}</mat-icon>
+              </button>
+              <button mat-stroked-button color="warn" (click)="deleteUser(user)"
+                      [disabled]="!canDeleteUser(user)">
+                <mat-icon>delete</mat-icon> Delete
               </button>
             </div>
           </mat-card-content>

@@ -34,6 +34,7 @@ export class UserService {
   }
 
   update(id: string, user: {
+    username: string;
     name: string;
     role: 'admin' | 'seller' | 'amulAdmin';
     businessUnit: BusinessUnit;
@@ -47,5 +48,9 @@ export class UserService {
 
   toggleStatus(id: string): Observable<User> {
     return this.http.put<User>(`${this.API}/users/${id}/toggle-status`, {});
+  }
+
+  delete(id: string): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.API}/users/${id}`);
   }
 }
