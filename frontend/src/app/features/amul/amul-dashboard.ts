@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/services/auth';
 import {
   AmulInventorySummary,
   AmulReport,
@@ -28,8 +29,13 @@ export class AmulDashboard implements OnInit {
   loading = true;
   salesLoading = false;
 
+  get canManageAmul(): boolean {
+    return this.authService.canManageAmul();
+  }
+
   constructor(
     private amulService: AmulService,
+    private authService: AuthService,
     private snackBar: MatSnackBar,
     private cdr: ChangeDetectorRef
   ) {}
@@ -162,6 +168,24 @@ export class AmulDashboard implements OnInit {
     link.download = `amul-sales-${this.fromDate}-to-${this.toDate}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  deleteBill(sale: AmulSale): void {
+    if (!this.canManageAmul || sale.syncState && sale.syncState !== 'synced') return;
+    if (!window.confirm(
+      `Delete invoice ${sale.invoiceNumber}? Its items will be removed from sales and stock history, and stock will be restored.`
+    )) return;
+
+    this.amulService.deleteSale(sale).subscribe({
+      next: response => {
+        this.snackBar.open(response.message, 'Close', { duration: 3500 });
+        if (this.customRangeApplied) this.loadSales(this.fromDate, this.toDate);
+        else this.loadReport();
+      },
+      error: error => {
+        this.snackBar.open(error.error?.message || 'Could not delete this bill.', 'Close', { duration: 5000 });
+      }
+    });
   }
 
   private loadReport(): void {

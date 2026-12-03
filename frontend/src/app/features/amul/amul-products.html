@@ -2,7 +2,7 @@
   <div>
     <span class="amul-eyebrow">PRODUCT CATALOGUE</span>
     <h1>Products</h1>
-    <p *ngIf="canManageAmul">Register products, update details and review stock totals.</p>
+    <p *ngIf="canManageAmul">Register, update or remove products and review stock totals.</p>
     <p *ngIf="!canManageAmul">View today's stock additions and current product quantities. Product details are managed by an Amul manager.</p>
   </div>
   <button *ngIf="canManageAmul" type="button" class="amul-button" (click)="openAddProduct()">
@@ -89,10 +89,17 @@
           </td>
           <td>
             <div class="amul-actions">
-              <button type="button" class="amul-button secondary" (click)="editProduct(product)">
+              <button type="button" class="amul-button secondary" (click)="editProduct(product)"
+                [disabled]="deletingProductId !== null">
                 {{ canManageAmul ? 'Edit' : 'Add stock' }}
               </button>
-              <button *ngIf="canManageAmul" type="button" class="amul-button secondary" (click)="openStockHistory(product)">Stock history</button>
+              <button *ngIf="canManageAmul" type="button" class="amul-button secondary"
+                (click)="openStockHistory(product)" [disabled]="deletingProductId !== null">Stock history</button>
+              <button *ngIf="canManageAmul" type="button" class="amul-button danger"
+                (click)="deleteProduct(product)" [disabled]="deletingProductId !== null"
+                [attr.aria-label]="'Delete ' + product.name">
+                {{ deletingProductId === product._id ? 'Deleting...' : 'Delete' }}
+              </button>
             </div>
           </td>
         </tr>

@@ -201,6 +201,14 @@ export class AmulService {
     );
   }
 
+  deleteProduct(id: string): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.API}/products/${id}`).pipe(
+      concatMap(response => from(this.updateCachedProducts(products =>
+        products.filter(product => product._id !== id)
+      )).pipe(map(() => response)))
+    );
+  }
+
   createPurchase(purchase: {
     productId: string;
     quantity: number;
@@ -320,6 +328,44 @@ export class AmulService {
             return sold ? { ...product, currentStock: Math.max(0, product.currentStock - sold) } : product;
           }))).pipe(map(() => sale))
     ));
+  }
+
+  deleteSale(sale: AmulSale): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.API}/sales/${sale._id}`).pipe(
+      concatMap(response => from(Promise.all([
+        this.updateCachedProducts(products => products.map(product => {
+          const restored = sale.items
+            .filter(item => item.productId === product._id)
+            .reduce((total, item) => total + item.quantity, 0);
+          return restored ? { ...product, currentStock: product.currentStock + restored } : product;
+        })),
+        this.removeSaleFromCachedToday(sale._id),
+        sale.clientOperationId
+          ? this.offlineSync.removeSyncedAmulSale(sale.clientOperationId)
+          : Promise.resolve()
+      ])).pipe(map(() => response)))
+    );
+  }
+
+  private async removeSaleFromCachedToday(saleId: string): Promise<void> {
+    if (!this.offlineDatabase.available) return;
+    try {
+      const summary = await this.offlineDatabase.getMaster<AmulTodaySummary>('amul-today-sales');
+      if (!summary) return;
+      const sales = summary.sales.filter(sale => sale._id !== saleId);
+      await this.offlineDatabase.saveMaster('amul-today-sales', {
+        ...summary,
+        sales,
+        totalSales: sales.reduce((total, sale) => total + sale.totalAmount, 0),
+        totalBills: sales.length,
+        productsSold: sales.reduce(
+          (total, sale) => total + sale.items.reduce((quantity, item) => quantity + item.quantity, 0),
+          0
+        )
+      });
+    } catch (error) {
+      this.offlineSync.reportStorageError(error);
+    }
   }
 
   getReport(period: AmulReportPeriod): Observable<AmulReport> {

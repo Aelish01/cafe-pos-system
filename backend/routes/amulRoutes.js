@@ -9,9 +9,11 @@ const {
   lookupExternalBarcode,
   createProduct,
   updateProduct,
+  deleteProduct,
   createPurchase,
   createStockAdjustment,
   createSale,
+  deleteSale,
   getSales,
   getReport,
   getTodaySales,
@@ -30,12 +32,14 @@ router.get('/products', getProducts);
 router.get('/stock-receipts/today', getTodayStockSummary);
 router.post('/products', amulManagerMiddleware, createProduct);
 router.put('/products/:id', amulManagerMiddleware, updateProduct);
+router.delete('/products/:id', amulManagerMiddleware, deleteProduct);
 router.post('/purchases', amulStockReceiveMiddleware, createPurchase);
 router.post('/inventory/adjustments', amulManagerMiddleware, createStockAdjustment);
 router.get('/inventory/summary', amulManagerMiddleware, getInventorySummary);
 router.get('/products/:id/stock-history', amulManagerMiddleware, getProductStockHistory);
 router.get('/movements', amulManagerMiddleware, getMovements);
 router.post('/sales', createSale);
+router.delete('/sales/:id', amulManagerMiddleware, deleteSale);
 router.get('/sales/today', getTodaySales);
 router.get('/sales', amulManagerMiddleware, getSales);
 router.get('/reports', amulManagerMiddleware, getReport);

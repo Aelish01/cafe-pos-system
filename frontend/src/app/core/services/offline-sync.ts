@@ -186,6 +186,20 @@ export class OfflineSyncService {
       .map(operation => operation.localRecord as T);
   }
 
+  async removeSyncedAmulSale(clientOperationId: string): Promise<void> {
+    if (!this.database.available) return;
+    try {
+      const operation = (await this.database.getOperations()).find(item =>
+        item.id === clientOperationId && item.entityType === 'amul-sale' && item.isSynced
+      );
+      if (!operation) return;
+      await this.database.deleteOperation(operation.id);
+      await this.refreshQueue();
+    } catch (error) {
+      this.reportStorageError(error);
+    }
+  }
+
   private async enqueue(operation: OfflineOperation): Promise<void> {
     if (operation.entityType === 'amul-sale') {
       await this.database.saveAmulSaleOperation(operation);

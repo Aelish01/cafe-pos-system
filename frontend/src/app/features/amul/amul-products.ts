@@ -66,6 +66,7 @@ export class AmulProducts implements OnInit {
   sortBy: ProductSort = 'name';
   loading = true;
   saving = false;
+  deletingProductId: string | null = null;
   showProductModal = false;
   formError = '';
   barcodeLookupMessage = '';
@@ -273,6 +274,34 @@ export class AmulProducts implements OnInit {
     this.receiveForm.reset({ quantity: 0, purchasePrice: null });
     this.showProductModal = true;
     setTimeout(() => this.barcodeInput?.nativeElement.focus(), 0);
+  }
+
+  deleteProduct(product: AmulProduct): void {
+    if (!this.canManageAmul || this.deletingProductId) return;
+    const confirmed = window.confirm(
+      `Delete "${product.name}" from the catalogue? Historical sales and stock records will be retained. Products with remaining stock cannot be deleted.`
+    );
+    if (!confirmed) return;
+
+    this.deletingProductId = product._id;
+    this.amulService.deleteProduct(product._id).subscribe({
+      next: () => {
+        this.deletingProductId = null;
+        this.products = this.products.filter(item => item._id !== product._id);
+        this.inventory = this.inventory.filter(item => item.productId !== product._id);
+        this.snackBar.open(`${product.name} deleted`, 'Close', { duration: 3500 });
+        this.cdr.markForCheck();
+      },
+      error: error => {
+        this.deletingProductId = null;
+        this.snackBar.open(
+          error.error?.message || 'Could not delete product.',
+          'Close',
+          { duration: 5000 }
+        );
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   saveProduct(): void {

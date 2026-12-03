@@ -60,6 +60,10 @@ export class OfflineDatabase {
     await this.request<IDBValidKey>('pendingOperations', 'readwrite', store => store.put(operation));
   }
 
+  async deleteOperation(id: string): Promise<void> {
+    await this.request<undefined>('pendingOperations', 'readwrite', store => store.delete(id));
+  }
+
   async saveAmulSaleOperation(operation: OfflineOperation): Promise<void> {
     const db = await this.open();
     await new Promise<void>((resolve, reject) => {

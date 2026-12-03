@@ -61,7 +61,15 @@
         </thead>
         <tbody>
           <tr *ngFor="let sale of summary.sales">
-            <td><strong>{{ sale.invoiceNumber }}</strong></td>
+            <td>
+              <strong>{{ sale.invoiceNumber }}</strong>
+              <div *ngIf="canManageAmul" class="amul-invoice-action">
+                <button type="button" class="amul-button danger" (click)="deleteBill(sale)"
+                  [disabled]="sale.syncState && sale.syncState !== 'synced'">
+                  {{ sale.syncState && sale.syncState !== 'synced' ? 'Sync before delete' : 'Delete bill' }}
+                </button>
+              </div>
+            </td>
             <td>{{ sale.createdAt | date:'shortTime' }}</td>
             <td>
               <span *ngFor="let item of sale.items; let last = last">

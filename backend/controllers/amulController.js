@@ -272,6 +272,28 @@ exports.updateProduct = async (req, res) => {
   }
 };
 
+exports.deleteProduct = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'A valid product ID is required' });
+  }
+
+  try {
+    const product = await AmulProduct.findById(req.params.id).select('_id currentStock').lean();
+    if (!product) return res.status(404).json({ message: 'Amul product not found' });
+    if (product.currentStock > 0) {
+      return res.status(409).json({ message: 'Products with remaining stock cannot be deleted. Deactivate the product instead.' });
+    }
+
+    const result = await AmulProduct.deleteOne({ _id: product._id, currentStock: 0 });
+    if (result.deletedCount === 0) {
+      return res.status(409).json({ message: 'Product stock changed. Refresh the catalogue and try again.' });
+    }
+    res.json({ message: 'Amul product deleted' });
+  } catch (error) {
+    handleError(res, error, 'Unable to delete Amul product');
+  }
+};
+
 exports.createPurchase = async (req, res) => {
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   const { productId, quantity, purchasePrice } = body;
@@ -569,7 +591,45 @@ function parseDateOnly(value) {
 
 function indiaDayStart(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - IST_OFFSET);
-}
+};
+
+exports.deleteSale = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'A valid sale ID is required' });
+  }
+
+  let session;
+  try {
+    session = await mongoose.startSession();
+    let deletedSale;
+    await session.withTransaction(async () => {
+      const sale = await AmulSale.findById(req.params.id).session(session);
+      if (!sale) return;
+
+      for (const item of sale.items) {
+        await AmulProduct.updateOne(
+          { _id: item.productId },
+          { $inc: { currentStock: item.quantity } },
+          { session }
+        );
+      }
+
+      await AmulStockMovement.deleteMany(
+        { referenceId: sale._id, type: 'sale' },
+        { session }
+      );
+      await AmulSale.deleteOne({ _id: sale._id }, { session });
+      deletedSale = sale;
+    });
+
+    if (!deletedSale) return res.status(404).json({ message: 'Amul bill not found' });
+    res.json({ message: 'Amul bill deleted and stock restored' });
+  } catch (error) {
+    handleError(res, error, 'Unable to delete Amul bill');
+  } finally {
+    if (session) await session.endSession();
+  }
+};
 
 function getRange(fromValue, toValue) {
   let from;
