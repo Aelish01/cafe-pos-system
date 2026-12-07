@@ -19,7 +19,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterModule } from '@angular/router';
 import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { Subscription } from 'rxjs';
-import { UserService, User } from '../../../core/services/user';
+import { UserService, User, OfflineDevice } from '../../../core/services/user';
 import { AuthService } from '../../../core/services/auth';
 import { PageChange, PaginationControls } from '../../../shared/pagination-controls/pagination-controls';
 
@@ -184,6 +184,8 @@ export class UserManagement implements OnInit, OnDestroy {
   @ViewChild('sidenav') sidenav!: MatSidenav;
 
   users: User[] = [];
+  offlineDevices: OfflineDevice[] = [];
+  loadingDevices = true;
   displayedColumns = ['username', 'name', 'role', 'businessUnit', 'isActive', 'actions'];
   loading = true;
   isMobile = false;
@@ -208,6 +210,7 @@ export class UserManagement implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       });
     this.loadUsers();
+    this.loadOfflineDevices();
   }
 
   ngOnDestroy() { this.bpSub?.unsubscribe(); }
@@ -225,6 +228,32 @@ export class UserManagement implements OnInit, OnDestroy {
         this.loading = false;
         this.cdr.markForCheck();
       }
+    });
+  }
+
+  loadOfflineDevices(): void {
+    this.loadingDevices = true;
+    this.userService.getOfflineDevices().subscribe({
+      next: devices => {
+        this.offlineDevices = devices;
+        this.loadingDevices = false;
+        this.cdr.markForCheck();
+      },
+      error: error => {
+        this.loadingDevices = false;
+        this.snackBar.open(error.error?.message || 'Could not load registered terminals.', 'Close', { duration: 4000 });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  updateDeviceStatus(device: OfflineDevice, status: 'approved' | 'revoked'): void {
+    this.userService.updateOfflineDevice(device._id, status).subscribe({
+      next: () => {
+        this.snackBar.open(status === 'approved' ? 'Terminal approved for offline POS.' : 'Terminal access revoked.', 'Close', { duration: 3000 });
+        this.loadOfflineDevices();
+      },
+      error: error => this.snackBar.open(error.error?.message || 'Could not update terminal approval.', 'Close', { duration: 4000 })
     });
   }
 

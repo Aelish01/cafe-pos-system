@@ -4,6 +4,7 @@ const cors = require('cors');
 require('dotenv').config();
 const Bill = require('./models/Bill');
 const AmulSale = require('./models/AmulSale');
+const OfflineDevice = require('./models/OfflineDevice');
 const cleanupLegacyAmulSaleIndex = require('./migrations/cleanupLegacyAmulSaleIndex');
 
 const app = express();
@@ -53,7 +54,7 @@ async function startServer() {
         await mongoose.connect(process.env.MONGO_URI);
         console.log('MongoDB Connected Successfully...');
         const removedIndexes = await cleanupLegacyAmulSaleIndex(AmulSale);
-        await Promise.all([Bill.init(), AmulSale.init()]);
+        await Promise.all([Bill.init(), AmulSale.init(), OfflineDevice.init()]);
         if (removedIndexes.length) {
             console.log(`Removed obsolete Amul sale indexes: ${removedIndexes.join(', ')}`);
         }

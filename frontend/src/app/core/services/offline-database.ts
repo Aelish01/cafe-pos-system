@@ -26,6 +26,23 @@ interface CachedMaster<T> {
   updatedAt: string;
 }
 
+export interface StoredDeviceKey {
+  key: 'terminal';
+  deviceId: string;
+  publicKey: JsonWebKey;
+  privateKey: CryptoKey;
+}
+
+export interface StoredOfflineCredential {
+  usernameKey: string;
+  username: string;
+  deviceId: string;
+  salt: string;
+  iv: string;
+  ciphertext: string;
+  savedAt: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class OfflineDatabase {
   private readonly platformId = inject(PLATFORM_ID);
@@ -50,6 +67,26 @@ export class OfflineDatabase {
       'readwrite',
       store => store.put({ key, value, updatedAt: new Date().toISOString() } satisfies CachedMaster<T>)
     );
+  }
+
+  async getDeviceKey(): Promise<StoredDeviceKey | undefined> {
+    return this.request<StoredDeviceKey | undefined>('deviceKeys', 'readonly', store => store.get('terminal'));
+  }
+
+  async saveDeviceKey(value: StoredDeviceKey): Promise<void> {
+    await this.request<IDBValidKey>('deviceKeys', 'readwrite', store => store.put(value));
+  }
+
+  async getOfflineCredential(username: string): Promise<StoredOfflineCredential | undefined> {
+    return this.request<StoredOfflineCredential | undefined>(
+      'offlineCredentials',
+      'readonly',
+      store => store.get(username.trim())
+    );
+  }
+
+  async saveOfflineCredential(value: StoredOfflineCredential): Promise<void> {
+    await this.request<IDBValidKey>('offlineCredentials', 'readwrite', store => store.put(value));
   }
 
   async getOperations(): Promise<OfflineOperation[]> {
@@ -111,7 +148,7 @@ export class OfflineDatabase {
   }
 
   private async request<T>(
-    storeName: 'masterData' | 'pendingOperations',
+    storeName: 'masterData' | 'pendingOperations' | 'deviceKeys' | 'offlineCredentials',
     mode: IDBTransactionMode,
     action: (store: IDBObjectStore) => IDBRequest<T>
   ): Promise<T> {
@@ -135,7 +172,7 @@ export class OfflineDatabase {
     if (this.database) return this.database;
 
     this.database = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('cafe-pos-offline', 1);
+      const request = indexedDB.open('cafe-pos-offline', 2);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains('masterData')) {
@@ -145,6 +182,12 @@ export class OfflineDatabase {
           const operations = db.createObjectStore('pendingOperations', { keyPath: 'id' });
           operations.createIndex('ownerId', 'ownerId');
           operations.createIndex('createdAt', 'createdAt');
+        }
+        if (!db.objectStoreNames.contains('deviceKeys')) {
+          db.createObjectStore('deviceKeys', { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains('offlineCredentials')) {
+          db.createObjectStore('offlineCredentials', { keyPath: 'usernameKey' });
         }
       };
       request.onsuccess = () => resolve(request.result);

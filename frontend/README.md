@@ -44,6 +44,17 @@ To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use th
 ng test
 ```
 
+## Approved offline POS terminals
+
+Offline seller sign-in is available only in the browser profile of an administrator-approved terminal:
+
+1. Sign in as a seller while online. The terminal is registered as pending approval.
+2. In **Admin > User Management > Seller offline terminals**, approve that terminal.
+3. Sign out and sign in online again on the same terminal to cache the encrypted offline credential.
+4. When disconnected, sign in with the seller username and password. Cafe and Amul bills are saved locally and queued for sync when connectivity returns.
+
+Offline access expires after 72 hours and is limited to seller billing and today's bills. Admins can revoke terminals; password resets and seller deactivation also revoke all of that seller's terminals. Clearing browser site data, changing browser profiles, or using a different browser creates a new terminal that must be approved. Production use requires HTTPS and IndexedDB/WebCrypto support.
+
 ## Running end-to-end tests
 
 For end-to-end (e2e) testing, run:

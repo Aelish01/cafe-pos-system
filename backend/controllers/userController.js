@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const OfflineDevice = require('../models/OfflineDevice');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { getPagination, paginated } = require('../utils/pagination');
@@ -128,6 +129,9 @@ exports.resetPassword = async (req, res) => {
     
     user.password = hashedPassword;
     await user.save();
+    await OfflineDevice.updateMany({ userId: user._id }, {
+      $set: { status: 'revoked', approvedAt: null, approvedBy: null }
+    });
     res.json({ message: 'Password reset successful' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -144,6 +148,11 @@ exports.toggleUserStatus = async (req, res) => {
     
     user.isActive = !user.isActive;
     await user.save();
+    if (!user.isActive) {
+      await OfflineDevice.updateMany({ userId: user._id }, {
+        $set: { status: 'revoked', approvedAt: null, approvedBy: null }
+      });
+    }
     const userResponse = user.toObject();
     delete userResponse.password;
     res.json(userResponse);
@@ -173,6 +182,7 @@ exports.deleteUser = async (req, res) => {
     }
 
     await User.deleteOne({ _id: user._id });
+    await OfflineDevice.deleteMany({ userId: user._id });
     res.json({ message: 'User deleted successfully' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });

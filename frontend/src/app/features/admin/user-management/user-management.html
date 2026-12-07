@@ -42,6 +42,32 @@
         </button>
       </div>
 
+      <section class="offline-devices">
+        <div class="offline-devices-heading">
+          <div>
+            <h2>Seller offline terminals</h2>
+            <p>New terminals appear after a seller signs in online. After approval, the seller must sign in online once more to enable offline access.</p>
+          </div>
+          <button mat-stroked-button type="button" (click)="loadOfflineDevices()" [disabled]="loadingDevices">Refresh</button>
+        </div>
+        <div *ngIf="loadingDevices" class="device-loading">Loading terminals...</div>
+        <article class="offline-device" *ngFor="let device of offlineDevices">
+          <div class="offline-device-info">
+            <strong>{{ device.deviceName }}</strong>
+            <span>{{ device.userId?.name || 'Deleted seller' }} <ng-container *ngIf="device.userId">(@{{ device.userId.username }})</ng-container></span>
+            <small>Requested {{ device.requestedAt | date:'medium' }} · Last seen {{ device.lastSeenAt | date:'short' }}</small>
+          </div>
+          <span class="terminal-status" [ngClass]="device.status">{{ device.status | titlecase }}</span>
+          <div class="terminal-actions">
+            <button *ngIf="device.status !== 'approved'" mat-stroked-button color="primary"
+              type="button" (click)="updateDeviceStatus(device, 'approved')">Approve</button>
+            <button *ngIf="device.status === 'approved'" mat-stroked-button color="warn"
+              type="button" (click)="updateDeviceStatus(device, 'revoked')">Revoke</button>
+          </div>
+        </article>
+        <p *ngIf="!loadingDevices && !offlineDevices.length" class="device-empty">No seller terminals have requested offline access.</p>
+      </section>
+
       <div *ngIf="loading" class="loading-container"><mat-spinner diameter="48"></mat-spinner></div>
 
       <!-- Desktop table -->

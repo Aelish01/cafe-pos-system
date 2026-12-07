@@ -15,6 +15,7 @@ export const authGuard: CanActivateFn = () => {
     if (payload.exp && payload.exp * 1000 < Date.now()) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      localStorage.removeItem('offlineSession');
       return router.createUrlTree(['/login']);
     }
     return true;
@@ -22,6 +23,7 @@ export const authGuard: CanActivateFn = () => {
     // Invalid token format
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    localStorage.removeItem('offlineSession');
     return router.createUrlTree(['/login']);
   }
 };

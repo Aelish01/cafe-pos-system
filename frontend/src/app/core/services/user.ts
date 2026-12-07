@@ -14,6 +14,18 @@ export interface User {
   isActive: boolean;
 }
 
+export interface OfflineDevice {
+  _id: string;
+  deviceId: string;
+  deviceName: string;
+  status: 'pending' | 'approved' | 'revoked';
+  requestedAt: string;
+  approvedAt: string | null;
+  lastSeenAt: string;
+  userId: { _id: string; name: string; username: string; role: string; businessUnit: BusinessUnit } | null;
+  approvedBy: { name: string; username: string } | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class UserService {
   private readonly API = getApiBaseUrl();
@@ -29,6 +41,14 @@ export class UserService {
       page: params.page,
       limit: params.limit
     } });
+  }
+
+  getOfflineDevices(): Observable<OfflineDevice[]> {
+    return this.http.get<OfflineDevice[]>(`${this.API}/users/offline-devices`);
+  }
+
+  updateOfflineDevice(id: string, status: 'approved' | 'revoked'): Observable<OfflineDevice> {
+    return this.http.patch<OfflineDevice>(`${this.API}/users/offline-devices/${encodeURIComponent(id)}`, { status });
   }
 
   create(user: {

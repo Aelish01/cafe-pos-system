@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { Observable, from, switchMap, tap } from 'rxjs';
 import { getApiBaseUrl } from './api-url';
+import { OfflineDeviceService } from './offline-device';
 
 export type BusinessUnit = 'cafe' | 'amul' | 'both';
 
@@ -17,26 +18,56 @@ export interface AuthUser {
 interface LoginResponse {
   token: string;
   user: AuthUser;
+  terminalStatus?: 'pending' | 'approved' | 'revoked';
+  offlineToken?: string;
 }
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly API = getApiBaseUrl();
 
-  constructor(private http: HttpClient, private router: Router) {}
+  constructor(
+    private http: HttpClient,
+    private router: Router,
+    private offlineDevice: OfflineDeviceService
+  ) {}
 
   login(username: string, password: string): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${this.API}/auth/login`, { username, password }).pipe(
+    return from(this.offlineDevice.getIdentity()).pipe(
+      switchMap(identity => this.http.post<LoginResponse>(`${this.API}/auth/login`, {
+        username,
+        password,
+        ...(identity || {})
+      })),
       tap(response => {
         localStorage.setItem('token', response.token);
         localStorage.setItem('user', JSON.stringify(response.user));
+        localStorage.removeItem('offlineSession');
       })
     );
+  }
+
+  async loginOffline(username: string, password: string): Promise<AuthUser> {
+    const session = await this.offlineDevice.unlockOfflineAccess(username, password);
+    localStorage.setItem('token', session.token);
+    localStorage.setItem('user', JSON.stringify(session.user));
+    localStorage.setItem('offlineSession', 'true');
+    return session.user;
+  }
+
+  async cacheOfflineAccess(username: string, password: string, response: LoginResponse): Promise<void> {
+    if (response.terminalStatus !== 'approved' || !response.offlineToken) return;
+    await this.offlineDevice.cacheOfflineAccess(username, password, response.offlineToken, response.user);
+  }
+
+  isOfflineSession(): boolean {
+    return localStorage.getItem('offlineSession') === 'true';
   }
 
   logout() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    localStorage.removeItem('offlineSession');
     this.router.navigate(['/login']);
   }
 
