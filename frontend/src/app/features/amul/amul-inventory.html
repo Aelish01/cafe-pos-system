@@ -32,10 +32,11 @@
   </div>
   <label class="amul-search-field">
     <span class="material-icons" aria-hidden="true">search</span>
-    <input [formControl]="productSearch" placeholder="Product name or barcode" aria-label="Search products by name or barcode">
+    <input [formControl]="productSearch" (input)="onStockFiltersChanged()"
+      placeholder="Product name or barcode" aria-label="Search products by name or barcode">
   </label>
   <button *ngIf="productSearch.value" type="button" class="amul-button secondary"
-    (click)="productSearch.setValue('')">Clear search</button>
+    (click)="productSearch.setValue(''); onStockFiltersChanged()">Clear search</button>
 </section>
 
 <div class="amul-inventory-actions-grid">
@@ -136,12 +137,12 @@
       <h2>Stock on hand</h2>
       <p>Available quantity compared with each product's minimum stock level.</p>
     </div>
-    <span class="amul-badge">{{ visibleProducts.length }} products</span>
+    <span class="amul-badge">{{ totalStockProducts }} products</span>
   </div>
   <div *ngIf="loading" class="amul-empty">Loading products and stock movements...</div>
   <div *ngIf="!loading && loadError" class="amul-empty">{{ loadError }}</div>
   <div *ngIf="!loading && !loadError && !visibleProducts.length" class="amul-empty">
-    {{ products.length ? 'No products match your search.' : 'No products registered yet. Add a product to start tracking stock.' }}
+    {{ totalStockProducts ? 'No products match your search.' : 'No products registered yet. Add a product to start tracking stock.' }}
   </div>
   <div class="amul-table-wrap" *ngIf="!loading && !loadError && visibleProducts.length">
     <table class="amul-table amul-inventory-table">
@@ -162,6 +163,8 @@
       </tbody>
     </table>
   </div>
+  <app-pagination-controls [page]="stockPage" [pageSize]="stockPageSize"
+    [totalItems]="totalStockProducts" (pageChange)="onStockPageChange($event)"></app-pagination-controls>
 </section>
 
 <section class="amul-panel amul-inventory-history-panel">
@@ -170,17 +173,19 @@
       <h2>Stock movement history</h2>
       <p>Every stock increase, sale and correction, newest first.</p>
     </div>
-    <span class="amul-badge">{{ visibleMovements.length }} entries</span>
+    <span class="amul-badge">{{ totalMovements }} entries</span>
   </div>
   <div class="amul-inventory-history-filters">
     <label class="amul-search-field">
       <span class="material-icons" aria-hidden="true">search</span>
       <input [(ngModel)]="movementSearch" [ngModelOptions]="{standalone: true}"
+        (ngModelChange)="onMovementFiltersChanged()"
         placeholder="Search product or barcode" aria-label="Search stock movement history">
     </label>
     <label class="amul-field">
       Movement type
-      <select [(ngModel)]="movementFilter" [ngModelOptions]="{standalone: true}">
+      <select [(ngModel)]="movementFilter" [ngModelOptions]="{standalone: true}"
+        (ngModelChange)="onMovementFiltersChanged()">
         <option value="all">All movements</option>
         <option value="stock-in">Stock added</option>
         <option value="sale">Stock sold</option>
@@ -211,4 +216,6 @@
       </tbody>
     </table>
   </div>
+  <app-pagination-controls [page]="movementPage" [pageSize]="movementPageSize"
+    [totalItems]="totalMovements" (pageChange)="onMovementPageChange($event)"></app-pagination-controls>
 </section>

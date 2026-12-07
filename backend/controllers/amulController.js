@@ -3,6 +3,7 @@ const AmulProduct = require('../models/AmulProduct');
 const AmulSale = require('../models/AmulSale');
 const AmulStockMovement = require('../models/AmulStockMovement');
 const createAmulInvoiceNumber = require('../utils/createAmulInvoiceNumber');
+const { getPagination, paginated } = require('../utils/pagination');
 
 const CATEGORIES = new Set([
   'Amul Gold Milk',
@@ -123,10 +124,76 @@ function validateProductFields(fields, partial = false) {
 }
 
 exports.getProducts = async (req, res) => {
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
   try {
     const filter = req.user.role === 'seller' ? { isActive: true } : {};
-    const products = await AmulProduct.find(filter).sort({ category: 1, name: 1 });
-    res.json(products);
+    if (req.query.search !== undefined) {
+      if (typeof req.query.search !== 'string' || req.query.search.length > 100) {
+        return res.status(400).json({ message: 'search must be 100 characters or fewer' });
+      }
+      const search = req.query.search.trim();
+      if (search) {
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        filter.$or = [
+          { name: { $regex: escaped, $options: 'i' } },
+          { barcode: { $regex: escaped, $options: 'i' } }
+        ];
+      }
+    }
+    if (req.query.stock && req.query.stock !== 'all') {
+      if (req.query.stock === 'available') filter.currentStock = { $gt: 0 };
+      else if (req.query.stock === 'out') filter.currentStock = 0;
+      else if (req.query.stock === 'low') {
+        filter.$expr = { $and: [
+          { $gt: ['$currentStock', 0] },
+          { $lte: ['$currentStock', '$minStock'] }
+        ] };
+      } else return res.status(400).json({ message: 'stock must be all, available, low, or out' });
+    }
+    const sort = req.query.sort || (pagination ? 'name' : 'category');
+    if (!['category', 'name', 'sold-high', 'sold-low', 'stock-high', 'stock-low'].includes(sort)) {
+      return res.status(400).json({ message: 'sort must be category, name, sold-high, sold-low, stock-high, or stock-low' });
+    }
+    if (pagination && (sort === 'sold-high' || sort === 'sold-low')) {
+      const [products, total] = await Promise.all([
+        AmulProduct.find(filter).select('_id name').lean(),
+        AmulProduct.countDocuments(filter)
+      ]);
+      const productIds = products.map(product => product._id);
+      const sales = productIds.length
+        ? await AmulStockMovement.aggregate([
+            { $match: { productId: { $in: productIds }, type: 'sale' } },
+            { $group: { _id: '$productId', quantity: { $sum: '$quantity' } } }
+          ])
+        : [];
+      const soldById = new Map(sales.map(sale => [String(sale._id), sale.quantity]));
+      products.sort((a, b) => {
+        const difference = (soldById.get(String(a._id)) || 0) - (soldById.get(String(b._id)) || 0);
+        return (sort === 'sold-high' ? -difference : difference) || a.name.localeCompare(b.name);
+      });
+      const pageIds = products.slice(pagination.skip, pagination.skip + pagination.limit).map(product => product._id);
+      const pageProducts = pageIds.length
+        ? await AmulProduct.find({ _id: { $in: pageIds } }).lean()
+        : [];
+      const productById = new Map(pageProducts.map(product => [String(product._id), product]));
+      return res.json(paginated(
+        pageIds.map(id => productById.get(String(id))).filter(Boolean),
+        total,
+        pagination
+      ));
+    }
+    const sortOrder = sort === 'category' ? { category: 1, name: 1, _id: 1 }
+      : sort === 'stock-high' ? { currentStock: -1, name: 1, _id: 1 }
+      : sort === 'stock-low' ? { currentStock: 1, name: 1, _id: 1 }
+        : { name: 1, _id: 1 };
+    const query = AmulProduct.find(filter).sort(sortOrder);
+    if (!pagination) return res.json(await query);
+    const [products, total] = await Promise.all([
+      query.skip(pagination.skip).limit(pagination.limit),
+      AmulProduct.countDocuments(filter)
+    ]);
+    res.json(paginated(products, total, pagination));
   } catch (error) {
     handleError(res, error, 'Unable to retrieve Amul products');
   }
@@ -655,11 +722,70 @@ function getRange(fromValue, toValue) {
 exports.getSales = async (req, res) => {
   const range = getRange(req.query.from, req.query.to);
   if (range.error) return res.status(400).json({ message: range.error });
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
   try {
-    const sales = await AmulSale.find(range.query).sort({ createdAt: -1 });
-    res.json(sales);
+    const query = AmulSale.find(range.query).sort({ createdAt: -1, _id: -1 });
+    if (!pagination) return res.json(await query);
+    const [sales, total] = await Promise.all([
+      query.skip(pagination.skip).limit(pagination.limit),
+      AmulSale.countDocuments(range.query)
+    ]);
+    res.json(paginated(sales, total, pagination));
   } catch (error) {
     handleError(res, error, 'Unable to retrieve Amul sales');
+  }
+};
+
+exports.getSalesSummary = async (req, res) => {
+  const range = getRange(req.query.from, req.query.to);
+  if (range.error) return res.status(400).json({ message: range.error });
+  try {
+    const [totals, topProducts] = await Promise.all([
+      AmulSale.aggregate([
+        { $match: range.query },
+        { $group: {
+          _id: null,
+          totalSales: { $sum: '$totalAmount' },
+          totalBills: { $sum: 1 },
+          productsSold: { $sum: { $sum: '$items.quantity' } },
+          grossProfit: { $sum: '$grossProfit' },
+          cashSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, '$totalAmount', 0] } },
+          upiSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'upi'] }, '$totalAmount', 0] } },
+          cardSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, '$totalAmount', 0] } }
+        } }
+      ]),
+      AmulSale.aggregate([
+        { $match: range.query },
+        { $unwind: '$items' },
+        { $group: {
+          _id: '$items.productId',
+          productId: { $first: '$items.productId' },
+          name: { $first: '$items.name' },
+          quantity: { $sum: '$items.quantity' },
+          revenue: { $sum: '$items.lineTotal' }
+        } },
+        { $sort: { quantity: -1, revenue: -1 } },
+        { $project: { _id: 0, productId: 1, name: 1, quantity: 1, revenue: 1 } }
+      ])
+    ]);
+    const summary = totals[0] || {
+      totalSales: 0, totalBills: 0, productsSold: 0, grossProfit: 0,
+      cashSales: 0, upiSales: 0, cardSales: 0
+    };
+    res.json({
+      ...summary,
+      totalSales: Number(summary.totalSales.toFixed(2)),
+      grossProfit: Number(summary.grossProfit.toFixed(2)),
+      cashSales: Number(summary.cashSales.toFixed(2)),
+      upiSales: Number(summary.upiSales.toFixed(2)),
+      cardSales: Number(summary.cardSales.toFixed(2)),
+      topProducts: topProducts.slice(0, 10)
+        .map(({ name, quantity, revenue }) => ({ name, quantity, revenue: Number(revenue.toFixed(2)) })),
+      productSales: topProducts.map(({ productId, quantity }) => ({ productId: String(productId), quantity }))
+    });
+  } catch (error) {
+    handleError(res, error, 'Unable to summarize Amul sales');
   }
 };
 
@@ -734,40 +860,68 @@ exports.getReport = async (req, res) => {
 
 exports.getTodaySales = async (req, res) => {
   const bounds = reportBounds('daily');
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
   try {
     const filter = { createdAt: { $gte: bounds.from, $lt: bounds.to } };
     if (req.user.role === 'seller') filter.createdBy = req.user.id;
-    const sales = await AmulSale.find(filter).sort({ createdAt: -1 }).lean();
+    const query = AmulSale.find(filter).sort({ createdAt: -1, _id: -1 });
+    const [sales, total, aggregate] = await Promise.all([
+      pagination ? query.skip(pagination.skip).limit(pagination.limit).lean() : query.lean(),
+      pagination ? AmulSale.countDocuments(filter) : Promise.resolve(undefined),
+      pagination
+        ? AmulSale.aggregate([
+            { $match: filter },
+            { $group: {
+              _id: null,
+              totalCents: { $sum: { $round: [{ $multiply: ['$totalAmount', 100] }, 0] } },
+              discountCents: { $sum: { $round: [{ $multiply: ['$discountAmount', 100] }, 0] } },
+              productsSold: { $sum: { $sum: '$items.quantity' } }
+            } }
+          ])
+        : Promise.resolve(undefined)
+    ]);
     const summary = sales.reduce((totals, sale) => {
       totals.totalCents += Math.round(sale.totalAmount * 100);
+      totals.discountCents += Math.round(sale.discountAmount * 100);
       totals.productsSold += sale.items.reduce((quantity, item) => quantity + item.quantity, 0);
       return totals;
-    }, { totalCents: 0, productsSold: 0 });
+    }, { totalCents: 0, discountCents: 0, productsSold: 0 });
+    const overall = aggregate?.[0] || summary;
     const isoDate = date => new Date(date.getTime() + IST_OFFSET).toISOString().slice(0, 10);
-    res.json({
+    const response = {
       date: isoDate(bounds.from),
-      totalSales: summary.totalCents / 100,
-      totalBills: sales.length,
-      productsSold: summary.productsSold,
+      totalSales: overall.totalCents / 100,
+      totalBills: total ?? sales.length,
+      productsSold: overall.productsSold,
+      totalDiscount: overall.discountCents / 100,
       sales
-    });
+    };
+    res.json(pagination
+      ? { ...response, pagination: paginated(sales, total, pagination) }
+      : response);
   } catch (error) {
     handleError(res, error, 'Unable to retrieve today’s Amul sales');
   }
 };
 
 exports.getInventorySummary = async (req, res) => {
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
   try {
-    const [products, movementTotals] = await Promise.all([
-      AmulProduct.find().sort({ category: 1, name: 1 }).lean(),
-      AmulStockMovement.aggregate([
-        {
-          $group: {
-            _id: { productId: '$productId', type: '$type' },
-            quantity: { $sum: '$quantity' }
-          }
+    const productQuery = AmulProduct.find().sort({ category: 1, name: 1, _id: 1 });
+    const [products, total] = await Promise.all([
+      pagination ? productQuery.skip(pagination.skip).limit(pagination.limit).lean() : productQuery.lean(),
+      pagination ? AmulProduct.countDocuments() : Promise.resolve(undefined)
+    ]);
+    const movementTotals = await AmulStockMovement.aggregate([
+      ...(pagination ? [{ $match: { productId: { $in: products.map(product => product._id) } } }] : []),
+      {
+        $group: {
+          _id: { productId: '$productId', type: '$type' },
+          quantity: { $sum: '$quantity' }
         }
-      ])
+      }
     ]);
 
     const totalsByProduct = new Map();
@@ -781,7 +935,7 @@ exports.getInventorySummary = async (req, res) => {
       totalsByProduct.set(id, totals);
     }
 
-    res.json(products.map(product => {
+    const summaries = products.map(product => {
       const totals = totalsByProduct.get(String(product._id)) || { purchasedQuantity: 0, soldQuantity: 0 };
       return {
         productId: product._id,
@@ -797,19 +951,43 @@ exports.getInventorySummary = async (req, res) => {
         soldQuantity: totals.soldQuantity,
         suggestedOrderQuantity: Math.max(product.minStock - product.currentStock, 0)
       };
-    }));
+    });
+    res.json(pagination ? paginated(summaries, total, pagination) : summaries);
   } catch (error) {
     handleError(res, error, 'Unable to retrieve Amul inventory summary');
   }
 };
 
 exports.getMovements = async (req, res) => {
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
   try {
-    const movements = await AmulStockMovement.find()
+    const filter = {};
+    if (req.query.search) {
+      const search = String(req.query.search).trim();
+      if (search.length > 100) return res.status(400).json({ message: 'search must be 100 characters or fewer' });
+      if (search) {
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        filter.$or = [
+          { productName: { $regex: escaped, $options: 'i' } },
+          { barcode: { $regex: escaped, $options: 'i' } }
+        ];
+      }
+    }
+    if (req.query.type && req.query.type !== 'all') {
+      if (req.query.type === 'stock-in') filter.type = { $in: ['opening', 'purchase'] };
+      else if (['sale', 'adjustment'].includes(req.query.type)) filter.type = req.query.type;
+      else return res.status(400).json({ message: 'type must be all, stock-in, sale, or adjustment' });
+    }
+    const query = AmulStockMovement.find(filter)
       .select('_id type direction reason productId productName barcode quantity unitCost createdAt')
-      .sort({ createdAt: -1 })
-      .lean();
-    res.json(movements);
+      .sort({ createdAt: -1, _id: -1 });
+    if (!pagination) return res.json(await query.lean());
+    const [movements, total] = await Promise.all([
+      query.skip(pagination.skip).limit(pagination.limit).lean(),
+      AmulStockMovement.countDocuments(filter)
+    ]);
+    res.json(paginated(movements, total, pagination));
   } catch (error) {
     handleError(res, error, 'Unable to retrieve Amul stock movements');
   }
@@ -869,6 +1047,8 @@ exports.getProductStockHistory = async (req, res) => {
     range.to = reportBounds('daily').to;
     range.query.createdAt = { $gte: range.from, $lt: range.to };
   }
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
 
   try {
     const [product, additions] = await Promise.all([
@@ -883,7 +1063,9 @@ exports.getProductStockHistory = async (req, res) => {
         .lean()
     ]);
     if (!product) return res.status(404).json({ message: 'Amul product not found' });
-    if (!additions.length) return res.json([]);
+    if (!additions.length) {
+      return res.json(pagination ? paginated([], 0, pagination) : []);
+    }
 
     const earliestAddition = additions[0];
     const movements = await AmulStockMovement.find({
@@ -917,7 +1099,9 @@ exports.getProductStockHistory = async (req, res) => {
       stockAfterMovement -= stockChange;
     }
 
-    res.json(stockAdditions);
+    res.json(pagination
+      ? paginated(stockAdditions.slice(pagination.skip, pagination.skip + pagination.limit), stockAdditions.length, pagination)
+      : stockAdditions);
   } catch (error) {
     handleError(res, error, 'Unable to retrieve product stock history');
   }

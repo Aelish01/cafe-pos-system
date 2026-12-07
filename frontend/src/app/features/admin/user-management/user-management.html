@@ -36,7 +36,7 @@
 
     <div class="content">
       <div class="header-actions">
-        <span class="count-label" *ngIf="!loading">{{ users.length }} users</span>
+        <span class="count-label" *ngIf="!loading">{{ totalItems }} users</span>
         <button mat-raised-button color="primary" (click)="openDialog()">
           <mat-icon>person_add</mat-icon> Add User
         </button>
@@ -116,6 +116,8 @@
                     {{ user.isActive ? 'Active' : 'Inactive' }}
                   </span>
                 </div>
+                <app-pagination-controls *ngIf="!loading" [page]="page" [pageSize]="pageSize"
+                  [totalItems]="totalItems" (pageChange)="onPageChange($event)"></app-pagination-controls>
               </div>
             </div>
             <div class="user-actions">

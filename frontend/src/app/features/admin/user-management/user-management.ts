@@ -21,6 +21,7 @@ import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { Subscription } from 'rxjs';
 import { UserService, User } from '../../../core/services/user';
 import { AuthService } from '../../../core/services/auth';
+import { PageChange, PaginationControls } from '../../../shared/pagination-controls/pagination-controls';
 
 @Component({
   selector: 'app-user-dialog',
@@ -174,7 +175,7 @@ export class ResetPasswordDialog {
     MatTableModule, MatButtonModule, MatIconModule, MatCardModule,
     MatSnackBarModule, MatSidenavModule, MatToolbarModule,
     MatListModule, MatDividerModule, MatProgressSpinnerModule, MatTooltipModule,
-    RouterModule, MatDialogModule
+    RouterModule, MatDialogModule, PaginationControls
   ],
   templateUrl: './user-management.html',
   styleUrl: './user-management.scss'
@@ -187,6 +188,9 @@ export class UserManagement implements OnInit, OnDestroy {
   loading = true;
   isMobile = false;
   private bpSub!: Subscription;
+  page = 1;
+  pageSize = 10;
+  totalItems = 0;
 
   constructor(
     private userService: UserService,
@@ -210,9 +214,10 @@ export class UserManagement implements OnInit, OnDestroy {
 
   loadUsers() {
     this.loading = true;
-    this.userService.getAll().subscribe({
-      next: (users) => {
-        this.users = users;
+    this.userService.getAllPage({ page: this.page, limit: this.pageSize }).subscribe({
+      next: (result) => {
+        this.users = result.items;
+        this.totalItems = result.total;
         this.loading = false;
         this.cdr.markForCheck();
       },
@@ -221,6 +226,12 @@ export class UserManagement implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  onPageChange(event: PageChange): void {
+    this.page = event.page;
+    this.pageSize = event.pageSize;
+    this.loadUsers();
   }
 
   openDialog(user?: User) {
@@ -251,8 +262,7 @@ export class UserManagement implements OnInit, OnDestroy {
   }
 
   canDeleteUser(user: User): boolean {
-    if (!user._id || user._id === this.authService.getUser()?.id) return false;
-    return user.role !== 'admin' || this.users.filter(candidate => candidate.role === 'admin').length > 1;
+    return !!user._id && user._id !== this.authService.getUser()?.id;
   }
 
   deleteUser(user: User): void {

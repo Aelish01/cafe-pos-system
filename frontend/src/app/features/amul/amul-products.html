@@ -14,12 +14,12 @@
 <section class="amul-panel amul-product-tools">
   <label class="amul-search-field">
     <span class="material-icons" aria-hidden="true">search</span>
-    <input [value]="searchText" (input)="searchText = $any($event.target).value"
+    <input [value]="searchText" (input)="searchText = $any($event.target).value; onProductFiltersChanged()"
       placeholder="Search product name or barcode..." aria-label="Search product name or barcode">
   </label>
   <label class="amul-field">
     Stock status
-    <select [value]="stockFilter" (change)="stockFilter = $any($event.target).value">
+    <select [value]="stockFilter" (change)="stockFilter = $any($event.target).value; onProductFiltersChanged()">
       <option value="all">All products</option>
       <option value="available">Available stock</option>
       <option value="low">Low stock</option>
@@ -28,7 +28,7 @@
   </label>
   <label class="amul-field">
     Sort products
-    <select [value]="sortBy" (change)="sortBy = $any($event.target).value">
+    <select [value]="sortBy" (change)="sortBy = $any($event.target).value; onSortChanged()">
       <option value="name">Product name</option>
       <option value="sold-high">Highest selling quantity</option>
       <option value="sold-low">Lowest selling quantity</option>
@@ -41,7 +41,7 @@
 <section class="amul-panel amul-product-table-panel">
   <div class="amul-section-heading">
     <div>
-      <h2>Product catalogue <span class="amul-badge">{{ visibleProducts.length }}</span></h2>
+      <h2>Product catalogue <span class="amul-badge">{{ totalProducts }}</span></h2>
       <p *ngIf="canManageAmul">Available stock is updated automatically after each completed sale or stock entry.</p>
       <p *ngIf="!canManageAmul">“Added today” includes stock received today. Current stock also reflects sales and corrections.</p>
     </div>
@@ -51,7 +51,7 @@
   </div>
   <div *ngIf="loading" class="amul-empty">Loading product catalogue and stock totals...</div>
   <div *ngIf="!loading && !visibleProducts.length" class="amul-empty">
-    {{ products.length ? 'No products match these filters.' : canManageAmul ? 'No products registered. Add the first product to begin.' : 'No active products are available.' }}
+    {{ totalProducts ? 'No products match these filters.' : canManageAmul ? 'No products registered. Add the first product to begin.' : 'No active products are available.' }}
   </div>
   <div class="amul-table-wrap" *ngIf="!loading && visibleProducts.length">
     <table class="amul-table amul-products-table">
@@ -110,6 +110,8 @@
       </tbody>
     </table>
   </div>
+  <app-pagination-controls [page]="page" [pageSize]="pageSize"
+    [totalItems]="totalProducts" (pageChange)="onPageChange($event)"></app-pagination-controls>
 </section>
 
 <div class="amul-modal-backdrop" *ngIf="showProductModal" (click)="closeProductModal()">
@@ -318,7 +320,7 @@
       </button>
     </div>
     <div *ngIf="stockHistoryLoading" class="amul-empty">Loading stock history...</div>
-    <div *ngIf="!stockHistoryLoading && !stockHistory.length" class="amul-empty">
+    <div *ngIf="!stockHistoryLoading && !stockHistoryTotal" class="amul-empty">
       No stock additions have been recorded for this product.
     </div>
     <div class="amul-table-wrap" *ngIf="!stockHistoryLoading && stockHistory.length">
@@ -336,5 +338,7 @@
         </tbody>
       </table>
     </div>
+    <app-pagination-controls [page]="stockHistoryPage" [pageSize]="stockHistoryPageSize"
+      [totalItems]="stockHistoryTotal" (pageChange)="onStockHistoryPageChange($event)"></app-pagination-controls>
   </section>
 </div>

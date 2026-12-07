@@ -6,6 +6,7 @@ import { AuthService } from './auth';
 import { MenuItem } from './menu';
 import { OfflineDatabase, OfflineOperationStatus } from './offline-database';
 import { OfflineSyncService } from './offline-sync';
+import { PaginatedResponse, PaginationParams } from './pagination';
 
 export type PaymentMethod = 'cash' | 'online';
 
@@ -89,12 +90,31 @@ export class BillService {
     });
   }
 
-  getAllBills(params?: any): Observable<Bill[]> {
-    return this.http.get<Bill[]>(`${this.API}/bills`, { params });
+  getAllBills(params?: Record<string, string | number>): Observable<Bill[] | PaginatedResponse<Bill>> {
+    return this.http.get<Bill[] | PaginatedResponse<Bill>>(`${this.API}/bills`, { params });
   }
 
-  getTodayBills(): Observable<Bill[]> {
-    if (!this.offlineDatabase.available) return this.http.get<Bill[]>(`${this.API}/bills/today`);
+  getAllBillsPage(params: PaginationParams & { from?: string; to?: string }): Observable<PaginatedResponse<Bill>> {
+    return this.http.get<PaginatedResponse<Bill>>(`${this.API}/bills`, { params: {
+      page: params.page,
+      limit: params.limit,
+      ...(params.from ? { from: params.from } : {}),
+      ...(params.to ? { to: params.to } : {})
+    } });
+  }
+
+  getTodayBills(): Observable<Bill[]>;
+  getTodayBills(params: PaginationParams): Observable<PaginatedResponse<Bill>>;
+  getTodayBills(params?: PaginationParams): Observable<Bill[] | PaginatedResponse<Bill>> {
+    if (!this.offlineDatabase.available) {
+      return params
+        ? this.http.get<PaginatedResponse<Bill>>(`${this.API}/bills/today`, { params: {
+            page: params.page,
+            limit: params.limit
+          } })
+        : this.http.get<Bill[]>(`${this.API}/bills/today`);
+    }
+    if (params) return this.getTodayBillsPage(params);
     const remoteBills = this.offlineSync.isOnline
       ? this.http.get<Bill[]>(`${this.API}/bills/today`).pipe(
           catchError(error => this.offlineSync.isTransientError(error)
@@ -110,6 +130,71 @@ export class BillService {
       switchMap(bills => from(this.offlineDatabase.saveMaster('cafe-today-bills', bills)).pipe(
         switchMap(() => of(bills))
       ))
+    );
+  }
+
+  private getTodayBillsPage(params: PaginationParams): Observable<PaginatedResponse<Bill>> {
+    const cacheKey = `cafe-today-bills-page-${params.page}-${params.limit}`;
+    const remotePage = this.offlineSync.isOnline
+      ? this.http.get<PaginatedResponse<Bill>>(`${this.API}/bills/today`, { params: {
+          page: params.page,
+          limit: params.limit
+        } }).pipe(
+          catchError(error => this.offlineSync.isTransientError(error)
+            ? this.getCachedTodayBillsPage(params, cacheKey)
+            : throwError(() => error))
+        )
+      : this.getCachedTodayBillsPage(params, cacheKey);
+    return remotePage.pipe(
+      switchMap(result => from(this.offlineSync.localRecords<Bill>('cafe-bill')).pipe(
+        map(localBills => {
+          if (params.page !== 1) return result;
+          const remoteIds = new Set(result.items.map(bill => bill.clientOperationId).filter(Boolean));
+          const local = localBills.filter(bill =>
+            !bill.syncState || bill.syncState !== 'synced' &&
+            (!bill.clientOperationId || !remoteIds.has(bill.clientOperationId))
+          );
+          const merged = [...result.items, ...local].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          const items = merged.slice(0, params.limit);
+          return {
+            ...result,
+            items,
+            total: result.total + local.length,
+            totalPages: Math.ceil((result.total + local.length) / params.limit),
+            totalAmount: (result.totalAmount || 0) + local.reduce((total, bill) => total + bill.totalAmount, 0)
+          };
+        })
+      )),
+      switchMap(result => from(this.offlineDatabase.saveMaster(cacheKey, result)).pipe(
+        map(() => result)
+      ))
+    );
+  }
+
+  private getCachedTodayBillsPage(
+    params: PaginationParams,
+    cacheKey: string
+  ): Observable<PaginatedResponse<Bill>> {
+    return from(this.offlineDatabase.getMaster<PaginatedResponse<Bill>>(cacheKey)).pipe(
+      switchMap(cached => cached
+        ? of(cached)
+        : from(this.offlineDatabase.getMaster<Bill[]>('cafe-today-bills')).pipe(
+            map(bills => {
+              const sorted = (bills || []).slice().sort(
+                (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+              );
+              return {
+                items: sorted.slice((params.page - 1) * params.limit, params.page * params.limit),
+                total: sorted.length,
+                page: params.page,
+                limit: params.limit,
+                totalPages: Math.ceil(sorted.length / params.limit),
+                totalAmount: sorted.reduce((total, bill) => total + bill.totalAmount, 0)
+              };
+            })
+          ))
     );
   }
 

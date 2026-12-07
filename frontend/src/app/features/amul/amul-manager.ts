@@ -5,11 +5,12 @@ import { RouterLink } from '@angular/router';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { forkJoin } from 'rxjs';
 import { AmulInventorySummary, AmulService, AmulTodaySummary } from '../../core/services/amul';
+import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
 
 @Component({
   selector: 'app-amul-manager',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, MatSnackBarModule],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, MatSnackBarModule, PaginationControls],
   templateUrl: './amul-manager.html'
 })
 export class AmulManager implements OnInit {
@@ -20,6 +21,10 @@ export class AmulManager implements OnInit {
     purchasePrice: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0.01)])
   });
   inventory: AmulInventorySummary[] = [];
+  inventoryPageItems: AmulInventorySummary[] = [];
+  inventoryTotal = 0;
+  page = 1;
+  pageSize = 10;
   today: AmulTodaySummary | null = null;
   loading = true;
   saving = false;
@@ -102,14 +107,23 @@ export class AmulManager implements OnInit {
     });
   }
 
+  onPageChange(event: PageChange): void {
+    this.page = event.page;
+    this.pageSize = event.pageSize;
+    this.loadInventory();
+  }
+
   loadInventory(): void {
     this.loading = true;
     forkJoin({
       inventory: this.amulService.getInventorySummary(),
-      today: this.amulService.getTodaySales()
+      page: this.amulService.getInventorySummaryPage({ page: this.page, limit: this.pageSize }),
+      today: this.amulService.getTodaySalesPage({ page: 1, limit: 10 })
     }).subscribe({
-      next: ({ inventory, today }) => {
+      next: ({ inventory, page, today }) => {
         this.inventory = inventory;
+        this.inventoryPageItems = page.items;
+        this.inventoryTotal = page.total;
         this.today = today;
         if (!this.purchaseForm.controls.productId.value) {
           const firstActive = inventory.find(product => product.isActive);

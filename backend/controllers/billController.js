@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Bill = require('../models/Bill');
 const MenuItem = require('../models/MenuItem');
+const { getPagination, paginated } = require('../utils/pagination');
 
 exports.createBill = async (req, res) => {
   try {
@@ -121,18 +122,53 @@ exports.createBill = async (req, res) => {
 };
 
 exports.getAllBills = async (req, res) => {
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
+  const filter = {};
+  const dateOffset = 5.5 * 60 * 60 * 1000;
+  for (const [parameter, operator] of [['from', '$gte'], ['to', '$lt']]) {
+    if (req.query[parameter] === undefined) continue;
+    const value = req.query[parameter];
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return res.status(400).json({ message: `${parameter} must be a date in YYYY-MM-DD format` });
+    }
+    const date = new Date(`${value}T00:00:00.000Z`);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+      return res.status(400).json({ message: `${parameter} must be a valid date` });
+    }
+    filter.createdAt ||= {};
+    const boundary = new Date(date.getTime() - dateOffset + (parameter === 'to' ? 24 * 60 * 60 * 1000 : 0));
+    filter.createdAt[operator] = boundary;
+  }
+  if (filter.createdAt?.$gte && filter.createdAt?.$lt && filter.createdAt.$gte >= filter.createdAt.$lt) {
+    return res.status(400).json({ message: 'from must be on or before to' });
+  }
   try {
-    const bills = await Bill.find()
-      .sort({ createdAt: -1 })
+    const query = Bill.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
       .populate('createdBy', 'name username')
       .populate('items.menuItemId', 'image');
-    res.json(withItemImages(bills));
+    if (!pagination) return res.json(withItemImages(await query));
+    const [bills, total, amountAggregate] = await Promise.all([
+      query.skip(pagination.skip).limit(pagination.limit),
+      Bill.countDocuments(filter),
+      Bill.aggregate([
+        { $match: filter },
+        { $group: { _id: null, totalAmount: { $sum: '$totalAmount' } } }
+      ])
+    ]);
+    res.json({
+      ...paginated(withItemImages(bills), total, pagination),
+      totalAmount: amountAggregate[0]?.totalAmount || 0
+    });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }
 };
 
 exports.getTodayBills = async (req, res) => {
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
   try {
     // Calculate IST today start and end (IST = UTC + 5:30)
     const istOffset = 5.5 * 60 * 60 * 1000; // 5 hours 30 minutes in milliseconds
@@ -145,13 +181,23 @@ exports.getTodayBills = async (req, res) => {
     const startUTC = new Date(`${istDateStr}T00:00:00.000Z`).getTime() - istOffset;
     const endUTC = new Date(`${istDateStr}T23:59:59.999Z`).getTime() - istOffset;
     
-    const bills = await Bill.find({
-      createdAt: { $gte: new Date(startUTC), $lte: new Date(endUTC) }
-    })
-    .sort({ createdAt: -1 })
-    .populate('items.menuItemId', 'image');
-    
-    res.json(withItemImages(bills));
+    const filter = { createdAt: { $gte: new Date(startUTC), $lte: new Date(endUTC) } };
+    const query = Bill.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .populate('items.menuItemId', 'image');
+    if (!pagination) return res.json(withItemImages(await query));
+    const [bills, total, amountAggregate] = await Promise.all([
+      query.skip(pagination.skip).limit(pagination.limit),
+      Bill.countDocuments(filter),
+      Bill.aggregate([
+        { $match: filter },
+        { $group: { _id: null, totalAmount: { $sum: '$totalAmount' } } }
+      ])
+    ]);
+    res.json({
+      ...paginated(withItemImages(bills), total, pagination),
+      totalAmount: amountAggregate[0]?.totalAmount || 0
+    });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }

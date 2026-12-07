@@ -1,4 +1,5 @@
 const MenuItem = require('../models/MenuItem');
+const { getPagination, paginated } = require('../utils/pagination');
 
 const isValidImage = (image) => (
   typeof image === 'string' &&
@@ -43,9 +44,16 @@ const validateMenuFields = (fields, { partial = false } = {}) => {
 };
 
 exports.getAllMenuItems = async (req, res) => {
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
   try {
-    const items = await MenuItem.find().sort({ category: 1, name: 1 });
-    res.json(items);
+    const query = MenuItem.find().sort({ category: 1, name: 1 });
+    if (!pagination) return res.json(await query);
+    const [items, total] = await Promise.all([
+      query.skip(pagination.skip).limit(pagination.limit),
+      MenuItem.countDocuments()
+    ]);
+    res.json(paginated(items, total, pagination));
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }

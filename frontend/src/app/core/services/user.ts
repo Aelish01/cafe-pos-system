@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { BusinessUnit } from './auth';
 import { getApiBaseUrl } from './api-url';
+import { PaginatedResponse, PaginationParams } from './pagination';
 
 export interface User {
   _id?: string;
@@ -21,6 +22,13 @@ export class UserService {
 
   getAll(): Observable<User[]> {
     return this.http.get<User[]>(`${this.API}/users`);
+  }
+
+  getAllPage(params: PaginationParams): Observable<PaginatedResponse<User>> {
+    return this.http.get<PaginatedResponse<User>>(`${this.API}/users`, { params: {
+      page: params.page,
+      limit: params.limit
+    } });
   }
 
   create(user: {

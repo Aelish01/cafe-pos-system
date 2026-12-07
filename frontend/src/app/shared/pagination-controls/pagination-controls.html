@@ -1,0 +1,14 @@
+<nav class="pagination-controls" aria-label="Table pagination" *ngIf="totalItems">
+  <span class="pagination-range">{{ startItem }}–{{ endItem }} of {{ totalItems }}</span>
+  <label>
+    Rows
+    <select [value]="pageSize" (change)="changePageSize($any($event.target).value)" aria-label="Rows per page">
+      <option value="10">10</option>
+      <option value="25">25</option>
+      <option value="50">50</option>
+    </select>
+  </label>
+  <button type="button" class="pagination-button" (click)="moveTo(page - 1)" [disabled]="page <= 1" aria-label="Previous page">‹</button>
+  <span class="pagination-page">Page {{ page }} of {{ totalPages }}</span>
+  <button type="button" class="pagination-button" (click)="moveTo(page + 1)" [disabled]="page >= totalPages" aria-label="Next page">›</button>
+</nav>

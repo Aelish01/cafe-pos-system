@@ -43,7 +43,7 @@
 
     <div class="content">
       <div class="header-actions">
-        <span class="count-label" *ngIf="!loading">{{ menuItems.length }} items</span>
+        <span class="count-label" *ngIf="!loading">{{ totalItems }} items</span>
         <button mat-raised-button color="primary" (click)="openDialog()">
           <mat-icon>add</mat-icon>
           Add Item
@@ -124,6 +124,8 @@
                 <span class="item-category">{{ item.category }}</span>
                 <span class="item-description">{{ item.description || 'No description' }}</span>
               </div>
+              <app-pagination-controls *ngIf="!loading" [page]="page" [pageSize]="pageSize"
+                [totalItems]="totalItems" (pageChange)="onPageChange($event)"></app-pagination-controls>
               <div class="item-right">
                 <span class="item-price" [class.discounted-original]="item.discountPrice">
                   ₹{{ item.price.toFixed(2) }}

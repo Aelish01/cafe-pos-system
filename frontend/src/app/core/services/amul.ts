@@ -4,6 +4,7 @@ import { Observable, catchError, concatMap, defer, from, map, of, switchMap, thr
 import { getApiBaseUrl } from './api-url';
 import { OfflineDatabase, OfflineOperationStatus } from './offline-database';
 import { OfflineSyncService } from './offline-sync';
+import { PaginatedResponse, PaginationParams } from './pagination';
 
 export const AMUL_CATEGORIES = [
   'Amul Gold Milk',
@@ -106,11 +107,33 @@ export interface AmulReport {
   topProducts: Array<{ name: string; quantity: number; revenue: number }>;
 }
 
+export interface AmulSalesSummary {
+  totalSales: number;
+  totalBills: number;
+  productsSold: number;
+  grossProfit: number;
+  cashSales: number;
+  upiSales: number;
+  cardSales: number;
+  topProducts: Array<{ name: string; quantity: number; revenue: number }>;
+  productSales: Array<{ productId: string; quantity: number }>;
+}
+
 export interface AmulTodaySummary {
   date: string;
   totalSales: number;
   totalBills: number;
   productsSold: number;
+  totalDiscount: number;
+  sales: AmulSale[];
+}
+
+export interface AmulTodaySalesPage extends PaginatedResponse<AmulSale> {
+  date: string;
+  totalSales: number;
+  totalBills: number;
+  productsSold: number;
+  totalDiscount: number;
   sales: AmulSale[];
 }
 
@@ -175,6 +198,18 @@ export class AmulService {
         switchMap(() => of(products))
       ))
     );
+  }
+
+  getProductsPage(params: PaginationParams & { search?: string; stock?: string; sort?: string }): Observable<PaginatedResponse<AmulProduct>> {
+    return this.http.get<PaginatedResponse<AmulProduct>>(`${this.API}/products`, {
+      params: {
+        page: params.page,
+        limit: params.limit,
+        ...(params.search ? { search: params.search } : {}),
+        ...(params.stock && params.stock !== 'all' ? { stock: params.stock } : {}),
+        ...(params.sort ? { sort: params.sort } : {})
+      }
+    });
   }
 
   getProductByBarcode(barcode: string): Observable<AmulProduct> {
@@ -262,6 +297,23 @@ export class AmulService {
     return this.http.get<AmulStockHistoryEntry[]>(
       `${this.API}/products/${encodeURIComponent(productId)}/stock-history`,
       { params }
+    );
+  }
+
+  getProductStockHistoryPage(
+    productId: string,
+    from: string,
+    to: string,
+    params: PaginationParams
+  ): Observable<PaginatedResponse<AmulStockHistoryEntry>> {
+    const httpParams = new HttpParams()
+      .set('from', from)
+      .set('to', to)
+      .set('page', params.page)
+      .set('limit', params.limit);
+    return this.http.get<PaginatedResponse<AmulStockHistoryEntry>>(
+      `${this.API}/products/${encodeURIComponent(productId)}/stock-history`,
+      { params: httpParams }
     );
   }
 
@@ -398,9 +450,50 @@ export class AmulService {
     );
   }
 
+  getTodaySalesPage(params: PaginationParams): Observable<AmulTodaySalesPage> {
+    return this.http.get<AmulTodaySummary & { pagination: PaginatedResponse<AmulSale> }>(`${this.API}/sales/today`, {
+      params: { page: params.page, limit: params.limit }
+    }).pipe(map(({ pagination, ...summary }) => ({
+      ...summary,
+      items: pagination.items,
+      total: pagination.total,
+      page: pagination.page,
+      limit: pagination.limit,
+      totalPages: pagination.totalPages,
+      sales: pagination.items
+    })));
+  }
+
   getSales(from: string, to: string): Observable<AmulSale[]> {
     const params = new HttpParams().set('from', from).set('to', to);
     return this.http.get<AmulSale[]>(`${this.API}/sales`, { params });
+  }
+
+  getSalesPage(from: string, to: string, params: PaginationParams): Observable<PaginatedResponse<AmulSale>> {
+    return this.http.get<PaginatedResponse<AmulSale>>(`${this.API}/sales`, {
+      params: { from, to, page: params.page, limit: params.limit }
+    });
+  }
+
+  getSalesSummary(from: string, to: string): Observable<AmulSalesSummary> {
+    return this.http.get<AmulSalesSummary>(`${this.API}/sales/summary`, { params: { from, to } });
+  }
+
+  getInventorySummaryPage(params: PaginationParams): Observable<PaginatedResponse<AmulInventorySummary>> {
+    return this.http.get<PaginatedResponse<AmulInventorySummary>>(`${this.API}/inventory/summary`, {
+      params: { page: params.page, limit: params.limit }
+    });
+  }
+
+  getMovementsPage(params: PaginationParams & { search?: string; type?: string }): Observable<PaginatedResponse<AmulMovement>> {
+    return this.http.get<PaginatedResponse<AmulMovement>>(`${this.API}/movements`, {
+      params: {
+        page: params.page,
+        limit: params.limit,
+        ...(params.search ? { search: params.search } : {}),
+        ...(params.type ? { type: params.type } : {})
+      }
+    });
   }
 
   private async updateCachedProducts(update: (products: AmulProduct[]) => AmulProduct[]): Promise<void> {
@@ -419,6 +512,7 @@ export class AmulService {
       totalSales: 0,
       totalBills: 0,
       productsSold: 0,
+      totalDiscount: 0,
       sales: []
     };
   }
@@ -437,6 +531,7 @@ export class AmulService {
       sales,
       totalSales: sales.reduce((total, sale) => total + sale.totalAmount, 0),
       totalBills: sales.length,
+      totalDiscount: sales.reduce((total, sale) => total + sale.discountAmount, 0),
       productsSold: sales.reduce(
         (total, sale) => total + sale.items.reduce((quantity, item) => quantity + item.quantity, 0),
         0

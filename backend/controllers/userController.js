@@ -1,11 +1,19 @@
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
+const { getPagination, paginated } = require('../utils/pagination');
 
 exports.getAllUsers = async (req, res) => {
+  const { pagination, error: paginationError } = getPagination(req);
+  if (paginationError) return res.status(400).json({ message: paginationError });
   try {
-    const users = await User.find().select('-password');
-    res.json(users);
+    const query = User.find().select('-password').sort({ username: 1 });
+    if (!pagination) return res.json(await query);
+    const [users, total] = await Promise.all([
+      query.skip(pagination.skip).limit(pagination.limit),
+      User.countDocuments()
+    ]);
+    res.json(paginated(users, total, pagination));
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }

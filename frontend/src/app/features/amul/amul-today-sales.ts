@@ -4,27 +4,27 @@ import { RouterLink } from '@angular/router';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth';
 import { AmulTodaySummary, AmulService } from '../../core/services/amul';
+import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
 
 @Component({
   selector: 'app-amul-today-sales',
   standalone: true,
-  imports: [CommonModule, RouterLink, MatSnackBarModule],
+  imports: [CommonModule, RouterLink, MatSnackBarModule, PaginationControls],
   templateUrl: './amul-today-sales.html'
 })
 export class AmulTodaySales implements OnInit {
   summary: AmulTodaySummary | null = null;
   loading = true;
+  page = 1;
+  pageSize = 10;
+  totalItems = 0;
 
   get canManageAmul(): boolean {
     return this.authService.canManageAmul();
   }
 
   get totalDiscount(): number {
-    const discountCents = this.summary?.sales.reduce(
-      (total, sale) => total + Math.round(sale.discountAmount * 100),
-      0
-    ) ?? 0;
-    return discountCents / 100;
+    return this.summary?.totalDiscount || 0;
   }
 
   constructor(
@@ -40,9 +40,10 @@ export class AmulTodaySales implements OnInit {
 
   loadSales(): void {
     this.loading = true;
-    this.amulService.getTodaySales().subscribe({
+    this.amulService.getTodaySalesPage({ page: this.page, limit: this.pageSize }).subscribe({
       next: summary => {
         this.summary = summary;
+        this.totalItems = summary.total;
         this.loading = false;
         this.cdr.markForCheck();
       },
@@ -52,6 +53,12 @@ export class AmulTodaySales implements OnInit {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  onPageChange(event: PageChange): void {
+    this.page = event.page;
+    this.pageSize = event.pageSize;
+    this.loadSales();
   }
 
   deleteBill(sale: AmulTodaySummary['sales'][number]): void {

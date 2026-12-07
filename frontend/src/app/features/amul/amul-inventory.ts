@@ -5,13 +5,14 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AmulMovement, AmulProduct, AmulService } from '../../core/services/amul';
+import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
 
 type MovementFilter = 'all' | 'stock-in' | 'sale' | 'adjustment';
 
 @Component({
   selector: 'app-amul-inventory',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, MatSnackBarModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, MatSnackBarModule, PaginationControls],
   templateUrl: './amul-inventory.html'
 })
 export class AmulInventory implements OnInit {
@@ -33,7 +34,14 @@ export class AmulInventory implements OnInit {
   movementSearch = '';
   movementFilter: MovementFilter = 'all';
   products: AmulProduct[] = [];
+  stockProducts: AmulProduct[] = [];
   movements: AmulMovement[] = [];
+  totalStockProducts = 0;
+  totalMovements = 0;
+  stockPage = 1;
+  movementPage = 1;
+  stockPageSize = 10;
+  movementPageSize = 10;
   loading = true;
   loadError = '';
   saving = false;
@@ -94,23 +102,33 @@ export class AmulInventory implements OnInit {
   }
 
   get visibleProducts(): AmulProduct[] {
-    const query = this.productSearch.value.trim().toLocaleLowerCase();
-    return this.products.filter(product => !query ||
-      product.name.toLocaleLowerCase().includes(query) ||
-      product.barcode.toLocaleLowerCase().includes(query));
+    return this.stockProducts;
   }
 
   get visibleMovements(): AmulMovement[] {
-    const query = this.movementSearch.trim().toLocaleLowerCase();
-    return this.movements.filter(movement => {
-      const matchesType = this.movementFilter === 'all' ||
-        (this.movementFilter === 'stock-in' && (movement.type === 'opening' || movement.type === 'purchase')) ||
-        movement.type === this.movementFilter;
-      const matchesSearch = !query ||
-        movement.productName.toLocaleLowerCase().includes(query) ||
-        movement.barcode.toLocaleLowerCase().includes(query);
-      return matchesType && matchesSearch;
-    });
+    return this.movements;
+  }
+
+  onStockFiltersChanged(): void {
+    this.stockPage = 1;
+    this.loadInventory();
+  }
+
+  onStockPageChange(event: PageChange): void {
+    this.stockPage = event.page;
+    this.stockPageSize = event.pageSize;
+    this.loadInventory();
+  }
+
+  onMovementFiltersChanged(): void {
+    this.movementPage = 1;
+    this.loadMovements();
+  }
+
+  onMovementPageChange(event: PageChange): void {
+    this.movementPage = event.page;
+    this.movementPageSize = event.pageSize;
+    this.loadMovements();
   }
 
   movementLabel(type: AmulMovement['type']): string {
@@ -179,10 +197,16 @@ export class AmulInventory implements OnInit {
     this.loadError = '';
     forkJoin({
       products: this.amulService.getProducts(),
-      movements: this.amulService.getMovements()
+      stock: this.amulService.getProductsPage({
+        page: this.stockPage,
+        limit: this.stockPageSize,
+        search: this.productSearch.value.trim()
+      })
     }).subscribe({
-      next: ({ products, movements }) => {
+      next: ({ products, stock }) => {
         this.products = products;
+        this.stockProducts = stock.items;
+        this.totalStockProducts = stock.total;
         const selectedReceive = products.find(product => product._id === this.form.controls.productId.value && product.isActive);
         if (!selectedReceive) {
           const firstActive = products.find(product => product.isActive);
@@ -196,13 +220,33 @@ export class AmulInventory implements OnInit {
           const firstActive = products.find(product => product.isActive);
           this.adjustmentForm.controls.productId.setValue(firstActive?._id || '');
         }
-        this.movements = movements;
         this.loading = false;
+        this.loadMovements();
         this.cdr.markForCheck();
       },
       error: error => {
         this.loading = false;
         this.loadError = error.error?.message || 'Could not load inventory and stock history.';
+        this.snackBar.open(this.loadError, 'Close', { duration: 4500 });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  private loadMovements(): void {
+    this.amulService.getMovementsPage({
+      page: this.movementPage,
+      limit: this.movementPageSize,
+      search: this.movementSearch.trim(),
+      type: this.movementFilter
+    }).subscribe({
+      next: result => {
+        this.movements = result.items;
+        this.totalMovements = result.total;
+        this.cdr.markForCheck();
+      },
+      error: error => {
+        this.loadError = error.error?.message || 'Could not load stock movement history.';
         this.snackBar.open(this.loadError, 'Close', { duration: 4500 });
         this.cdr.markForCheck();
       }

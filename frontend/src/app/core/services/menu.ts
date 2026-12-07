@@ -4,6 +4,7 @@ import { Observable, catchError, concatMap, defer, from, map, of, switchMap, thr
 import { getApiBaseUrl } from './api-url';
 import { OfflineDatabase } from './offline-database';
 import { OfflineSyncService } from './offline-sync';
+import { PaginatedResponse, PaginationParams } from './pagination';
 
 export interface MenuItem {
   _id?: string;
@@ -44,6 +45,13 @@ export class MenuService {
         switchMap(() => of(items))
       ))
     );
+  }
+
+  getAllPage(params: PaginationParams): Observable<PaginatedResponse<MenuItem>> {
+    return this.http.get<PaginatedResponse<MenuItem>>(`${this.API}/menu`, { params: {
+      page: params.page,
+      limit: params.limit
+    } });
   }
 
   create(item: Partial<MenuItem>): Observable<MenuItem> {

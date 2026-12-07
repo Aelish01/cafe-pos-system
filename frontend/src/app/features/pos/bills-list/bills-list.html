@@ -47,7 +47,7 @@
       <div class="summary-stats">
         <div class="stat">
           <span class="stat-label">Total Bills</span>
-          <span class="stat-value">{{ bills.length }}</span>
+          <span class="stat-value">{{ totalItems }}</span>
         </div>
         <div class="stat-divider"></div>
         <div class="stat">
@@ -83,7 +83,7 @@
         <mat-expansion-panel *ngFor="let bill of bills; let i = index; trackBy: trackByBill" class="bill-panel">
           <mat-expansion-panel-header>
             <mat-panel-title class="panel-title">
-              <span class="bill-number">#{{ bills.length - i }}</span>
+              <span class="bill-number">#{{ totalItems - ((page - 1) * pageSize + i) }}</span>
               <span class="bill-time">{{ bill.createdAt | date:'h:mm a' : '+0530' }}</span>
               <mat-chip class="payment-chip">{{ bill.paymentMethod === 'online' ? 'Online' : bill.paymentMethod === 'cash' ? 'Cash' : 'Not recorded' }}</mat-chip>
               <mat-chip *ngIf="bill.syncState && bill.syncState !== 'synced'" class="payment-chip">
@@ -146,6 +146,8 @@
           </ng-template>
         </mat-expansion-panel>
       </mat-accordion>
+      <app-pagination-controls [page]="page" [pageSize]="pageSize"
+        [totalItems]="totalItems" (pageChange)="onPageChange($event)"></app-pagination-controls>
     </div>
   </div>
 </div>

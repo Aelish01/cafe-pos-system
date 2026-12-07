@@ -3,31 +3,43 @@ import { CommonModule } from '@angular/common';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { AuthService } from '../../core/services/auth';
 import {
   AmulInventorySummary,
   AmulReport,
   AmulReportPeriod,
   AmulSale,
+  AmulSalesSummary,
   AmulService
 } from '../../core/services/amul';
+import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
 
 @Component({
   selector: 'app-amul-dashboard',
   standalone: true,
-  imports: [CommonModule, MatSnackBarModule, MatTabsModule, RouterLink],
+  imports: [CommonModule, MatSnackBarModule, MatTabsModule, RouterLink, PaginationControls],
   templateUrl: './amul-dashboard.html'
 })
 export class AmulDashboard implements OnInit {
   period: AmulReportPeriod = 'daily';
   report: AmulReport | null = null;
-  sales: AmulSale[] = [];
+  customSummary: AmulSalesSummary | null = null;
   products: AmulInventorySummary[] = [];
+  stockPageItems: AmulInventorySummary[] = [];
+  invoicePageSales: AmulSale[] = [];
+  totalProducts = 0;
+  totalInvoices = 0;
+  stockPage = 1;
+  stockPageSize = 10;
+  invoicePage = 1;
+  invoicePageSize = 10;
   fromDate = '';
   toDate = '';
   customRangeApplied = false;
   loading = true;
   salesLoading = false;
+  exporting = false;
 
   get canManageAmul(): boolean {
     return this.authService.canManageAmul();
@@ -52,6 +64,7 @@ export class AmulDashboard implements OnInit {
         this.cdr.markForCheck();
       }
     });
+    this.loadStockPage();
   }
 
   selectPeriod(period: AmulReportPeriod): void {
@@ -72,65 +85,54 @@ export class AmulDashboard implements OnInit {
   }
 
   get displayedTotalSales(): number {
-    return this.customRangeApplied ? this.sales.reduce((sum, sale) => sum + sale.totalAmount, 0) : this.report?.totalSales || 0;
+    return this.customRangeApplied ? this.customSummary?.totalSales || 0 : this.report?.totalSales || 0;
   }
 
   get displayedBills(): number {
-    return this.customRangeApplied ? this.sales.length : this.report?.totalBills || 0;
+    return this.customRangeApplied ? this.customSummary?.totalBills || 0 : this.report?.totalBills || 0;
   }
 
   get displayedProductsSold(): number {
-    return this.customRangeApplied
-      ? this.sales.reduce((sum, sale) => sum + sale.items.reduce((quantity, item) => quantity + item.quantity, 0), 0)
-      : this.report?.productsSold || 0;
+    return this.customRangeApplied ? this.customSummary?.productsSold || 0 : this.report?.productsSold || 0;
   }
 
   get displayedGrossProfit(): number {
-    return this.customRangeApplied
-      ? this.sales.reduce((sum, sale) => sum + sale.grossProfit, 0)
-      : this.report?.grossProfit || 0;
+    return this.customRangeApplied ? this.customSummary?.grossProfit || 0 : this.report?.grossProfit || 0;
   }
 
   get displayedCashSales(): number {
-    return this.customRangeApplied
-      ? this.sales.filter(sale => sale.paymentMethod === 'cash').reduce((sum, sale) => sum + sale.totalAmount, 0)
-      : this.report?.cashSales || 0;
+    return this.customRangeApplied ? this.customSummary?.cashSales || 0 : this.report?.cashSales || 0;
   }
 
   get displayedUpiSales(): number {
-    return this.customRangeApplied
-      ? this.sales.filter(sale => sale.paymentMethod === 'upi').reduce((sum, sale) => sum + sale.totalAmount, 0)
-      : this.report?.upiSales || 0;
+    return this.customRangeApplied ? this.customSummary?.upiSales || 0 : this.report?.upiSales || 0;
   }
 
   get displayedCardSales(): number {
-    return this.customRangeApplied
-      ? this.sales.filter(sale => sale.paymentMethod === 'card').reduce((sum, sale) => sum + sale.totalAmount, 0)
-      : this.report?.cardSales || 0;
+    return this.customRangeApplied ? this.customSummary?.cardSales || 0 : this.report?.cardSales || 0;
   }
 
   get displayedTopProducts(): Array<{ name: string; quantity: number; revenue: number }> {
-    if (!this.customRangeApplied) return this.report?.topProducts || [];
-    const products = new Map<string, { name: string; quantity: number; revenue: number }>();
-    for (const sale of this.sales) {
-      for (const item of sale.items) {
-        const row = products.get(item.productId) || { name: item.name, quantity: 0, revenue: 0 };
-        row.quantity += item.quantity;
-        row.revenue += item.lineTotal;
-        products.set(item.productId, row);
-      }
-    }
-    return Array.from(products.values()).sort((a, b) => b.quantity - a.quantity);
+    return this.customRangeApplied
+      ? this.customSummary?.topProducts || []
+      : this.report?.topProducts || [];
   }
 
   get productStockRows(): Array<AmulInventorySummary & { periodSold: number }> {
-    const sold = new Map<string, number>();
-    for (const sale of this.sales) {
-      for (const item of sale.items) {
-        sold.set(item.productId, (sold.get(item.productId) || 0) + item.quantity);
-      }
-    }
-    return this.products.map(product => ({ ...product, periodSold: sold.get(product.productId) || 0 }));
+    const sold = new Map((this.customSummary?.productSales || []).map(item => [item.productId, item.quantity]));
+    return this.stockPageItems.map(product => ({ ...product, periodSold: sold.get(product.productId) || 0 }));
+  }
+
+  onStockPageChange(event: PageChange): void {
+    this.stockPage = event.page;
+    this.stockPageSize = event.pageSize;
+    this.loadStockPage();
+  }
+
+  onInvoicePageChange(event: PageChange): void {
+    this.invoicePage = event.page;
+    this.invoicePageSize = event.pageSize;
+    this.loadInvoicePage();
   }
 
   applyDateRange(): void {
@@ -139,18 +141,35 @@ export class AmulDashboard implements OnInit {
       return;
     }
     this.customRangeApplied = true;
-    this.sales = [];
+    this.customSummary = null;
+    this.invoicePage = 1;
     this.loadSales(this.fromDate, this.toDate);
   }
 
   exportSales(): void {
-    if (!this.sales.length) {
+    if (this.exporting) return;
+    if (!this.totalInvoices) {
       this.snackBar.open('There are no sales in this date range to export.', 'Close', { duration: 3000 });
       return;
     }
+    this.exporting = true;
+    this.amulService.getSales(this.fromDate, this.toDate).subscribe({
+      next: sales => {
+        this.exporting = false;
+        this.downloadSalesCsv(sales);
+      },
+      error: error => {
+        this.exporting = false;
+        this.snackBar.open(error.error?.message || 'Could not export sales history', 'Close', { duration: 4500 });
+      }
+    });
+  }
+
+  private downloadSalesCsv(sales: AmulSale[]): void {
+    if (!sales.length) return;
     const rows = [
       ['Invoice', 'Date', 'Items', 'Units', 'Payment', 'Subtotal', 'Discount', 'Total'],
-      ...this.sales.map(sale => [
+      ...sales.map(sale => [
         sale.invoiceNumber,
         new Date(sale.createdAt).toISOString(),
         String(sale.items.length),
@@ -211,9 +230,14 @@ export class AmulDashboard implements OnInit {
 
   private loadSales(from: string, to: string): void {
     this.salesLoading = true;
-    this.amulService.getSales(from, to).subscribe({
-      next: sales => {
-        this.sales = sales;
+    forkJoin({
+      summary: this.amulService.getSalesSummary(from, to),
+      page: this.amulService.getSalesPage(from, to, { page: this.invoicePage, limit: this.invoicePageSize })
+    }).subscribe({
+      next: ({ summary, page }) => {
+        this.customSummary = summary;
+        this.invoicePageSales = page.items;
+        this.totalInvoices = page.total;
         this.salesLoading = false;
         this.cdr.markForCheck();
       },
@@ -222,6 +246,31 @@ export class AmulDashboard implements OnInit {
         this.snackBar.open(error.error?.message || 'Could not load sales history', 'Close', { duration: 4500 });
         this.cdr.markForCheck();
       }
+    });
+  }
+
+  private loadInvoicePage(): void {
+    this.amulService.getSalesPage(this.fromDate, this.toDate, {
+      page: this.invoicePage,
+      limit: this.invoicePageSize
+    }).subscribe({
+      next: result => {
+        this.invoicePageSales = result.items;
+        this.totalInvoices = result.total;
+        this.cdr.markForCheck();
+      },
+      error: error => this.snackBar.open(error.error?.message || 'Could not load sales history', 'Close', { duration: 4500 })
+    });
+  }
+
+  private loadStockPage(): void {
+    this.amulService.getInventorySummaryPage({ page: this.stockPage, limit: this.stockPageSize }).subscribe({
+      next: result => {
+        this.stockPageItems = result.items;
+        this.totalProducts = result.total;
+        this.cdr.markForCheck();
+      },
+      error: error => this.snackBar.open(error.error?.message || 'Could not load product stock', 'Close', { duration: 4500 })
     });
   }
 }

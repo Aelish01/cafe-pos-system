@@ -113,7 +113,7 @@
   <div *ngIf="!loading && inventory.length === 0" class="amul-empty">
     No Amul products yet. Register products to start tracking stock.
   </div>
-  <div class="amul-table-wrap" *ngIf="inventory.length">
+  <div class="amul-table-wrap" *ngIf="inventoryPageItems.length">
     <table class="amul-table">
       <thead>
         <tr>
@@ -126,7 +126,7 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let product of inventory">
+        <tr *ngFor="let product of inventoryPageItems">
           <td>
             <strong>{{ product.name }}</strong>
             <div class="amul-muted">{{ product.barcode }} · {{ product.category }}</div>
@@ -149,4 +149,6 @@
       </tbody>
     </table>
   </div>
+  <app-pagination-controls [page]="page" [pageSize]="pageSize"
+    [totalItems]="inventoryTotal" (pageChange)="onPageChange($event)"></app-pagination-controls>
 </section>

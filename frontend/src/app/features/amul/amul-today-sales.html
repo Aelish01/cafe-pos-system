@@ -40,7 +40,7 @@
     <div class="amul-page-heading">
       <div>
         <h2>Today's invoices</h2>
-        <p>{{ summary.sales.length }} bill{{ summary.sales.length === 1 ? '' : 's' }} · {{ summary.date }}</p>
+        <p>{{ totalItems }} bill{{ totalItems === 1 ? '' : 's' }} · {{ summary.date }}</p>
       </div>
     </div>
     <div *ngIf="summary.sales.length === 0" class="amul-empty">
@@ -91,5 +91,7 @@
         </tbody>
       </table>
     </div>
+    <app-pagination-controls [page]="page" [pageSize]="pageSize"
+      [totalItems]="totalItems" (pageChange)="onPageChange($event)"></app-pagination-controls>
   </section>
 </ng-container>

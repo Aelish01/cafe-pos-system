@@ -20,6 +20,7 @@ import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { Subscription } from 'rxjs';
 import { MenuService, MenuItem } from '../../../core/services/menu';
 import { AuthService } from '../../../core/services/auth';
+import { PageChange, PaginationControls } from '../../../shared/pagination-controls/pagination-controls';
 
 @Component({
   selector: 'app-menu-dialog',
@@ -272,7 +273,7 @@ export class MenuDialog {
     MatTableModule, MatButtonModule, MatIconModule, MatCardModule,
     MatSnackBarModule, MatSidenavModule, MatToolbarModule,
     MatListModule, MatDividerModule, MatProgressSpinnerModule,
-    RouterModule, MatDialogModule
+    RouterModule, MatDialogModule, PaginationControls
   ],
   templateUrl: './menu-management.html',
   styleUrl: './menu-management.scss'
@@ -285,6 +286,9 @@ export class MenuManagement implements OnInit, OnDestroy {
   loading = true;
   isMobile = false;
   private bpSub!: Subscription;
+  page = 1;
+  pageSize = 10;
+  totalItems = 0;
 
   constructor(
     private menuService: MenuService,
@@ -308,9 +312,10 @@ export class MenuManagement implements OnInit, OnDestroy {
 
   loadMenuItems() {
     this.loading = true;
-    this.menuService.getAll().subscribe({
-      next: (items) => {
-        this.menuItems = items;
+    this.menuService.getAllPage({ page: this.page, limit: this.pageSize }).subscribe({
+      next: (result) => {
+        this.menuItems = result.items;
+        this.totalItems = result.total;
         this.loading = false;
         this.cdr.markForCheck();
       },
@@ -319,6 +324,12 @@ export class MenuManagement implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  onPageChange(event: PageChange): void {
+    this.page = event.page;
+    this.pageSize = event.pageSize;
+    this.loadMenuItems();
   }
 
   openDialog(item?: MenuItem) {

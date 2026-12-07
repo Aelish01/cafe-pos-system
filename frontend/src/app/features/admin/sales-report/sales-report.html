@@ -77,7 +77,7 @@
             <mat-icon>receipt</mat-icon>
             <div>
               <p class="sum-label">Total Bills</p>
-              <h3 class="sum-value">{{ filteredBills.length }}</h3>
+              <h3 class="sum-value">{{ totalItems }}</h3>
             </div>
           </mat-card-content>
         </mat-card>
@@ -119,6 +119,8 @@
           </div>
         </mat-card-content>
       </mat-card>
+      <app-pagination-controls *ngIf="!loading && !isMobile" [page]="page" [pageSize]="pageSize"
+        [totalItems]="totalItems" (pageChange)="onPageChange($event)"></app-pagination-controls>
 
       <!-- Mobile accordion list -->
       <mat-accordion *ngIf="!loading && isMobile" class="mobile-bills">
@@ -145,6 +147,8 @@
           </div>
         </mat-expansion-panel>
       </mat-accordion>
+      <app-pagination-controls *ngIf="!loading && isMobile" [page]="page" [pageSize]="pageSize"
+        [totalItems]="totalItems" (pageChange)="onPageChange($event)"></app-pagination-controls>
     </div>
   </mat-sidenav-content>
 </mat-sidenav-container>

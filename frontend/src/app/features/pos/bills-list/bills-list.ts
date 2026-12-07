@@ -15,6 +15,7 @@ import { BillService, Bill } from '../../../core/services/bill';
 import { CartService } from '../../../core/services/cart';
 import { AuthService } from '../../../core/services/auth';
 import { SyncStatus } from '../../../shared/sync-status/sync-status';
+import { PageChange, PaginationControls } from '../../../shared/pagination-controls/pagination-controls';
 
 @Component({
   selector: 'app-bills-list',
@@ -33,7 +34,8 @@ import { SyncStatus } from '../../../shared/sync-status/sync-status';
     MatChipsModule,
     MatSnackBarModule,
     DatePipe,
-    SyncStatus
+    SyncStatus,
+    PaginationControls
   ],
   templateUrl: './bills-list.html',
   styleUrl: './bills-list.scss'
@@ -42,6 +44,9 @@ export class BillsList implements OnInit {
   bills: Bill[] = [];
   isLoading = true;
   totalSales = 0;
+  totalItems = 0;
+  page = 1;
+  pageSize = 10;
   displayedColumns = ['time', 'items', 'total', 'actions'];
 
   get todayDate(): string {
@@ -68,10 +73,17 @@ export class BillsList implements OnInit {
 
   loadBills() {
     this.isLoading = true;
-    this.billService.getTodayBills().subscribe({
-      next: (bills) => {
-        this.bills = bills;
-        this.totalSales = bills.reduce((sum, bill) => sum + bill.totalAmount, 0);
+    this.billService.getTodayBills({ page: this.page, limit: this.pageSize }).subscribe({
+      next: result => {
+        if (Array.isArray(result)) {
+          this.bills = result;
+          this.totalItems = result.length;
+          this.totalSales = result.reduce((sum, bill) => sum + bill.totalAmount, 0);
+        } else {
+          this.bills = result.items;
+          this.totalItems = result.total;
+          this.totalSales = result.totalAmount || 0;
+        }
         this.isLoading = false;
         this.cdr.markForCheck();
       },
@@ -81,6 +93,12 @@ export class BillsList implements OnInit {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  onPageChange(event: PageChange): void {
+    this.page = event.page;
+    this.pageSize = event.pageSize;
+    this.loadBills();
   }
 
   trackByBill(index: number, bill: Bill): string | number {

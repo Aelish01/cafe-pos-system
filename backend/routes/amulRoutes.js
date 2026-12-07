@@ -15,6 +15,7 @@ const {
   createSale,
   deleteSale,
   getSales,
+  getSalesSummary,
   getReport,
   getTodaySales,
   getInventorySummary,
@@ -41,6 +42,7 @@ router.get('/movements', amulManagerMiddleware, getMovements);
 router.post('/sales', createSale);
 router.delete('/sales/:id', amulManagerMiddleware, deleteSale);
 router.get('/sales/today', getTodaySales);
+router.get('/sales/summary', amulManagerMiddleware, getSalesSummary);
 router.get('/sales', amulManagerMiddleware, getSales);
 router.get('/reports', amulManagerMiddleware, getReport);
 

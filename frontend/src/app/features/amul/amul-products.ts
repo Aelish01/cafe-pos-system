@@ -18,6 +18,7 @@ import {
   AmulService,
   ExternalBarcodeProduct
 } from '../../core/services/amul';
+import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
 
 type StockFilter = 'all' | 'available' | 'low' | 'out';
 type ProductSort = 'name' | 'sold-high' | 'sold-low' | 'stock-high' | 'stock-low';
@@ -25,7 +26,7 @@ type ProductSort = 'name' | 'sold-high' | 'sold-low' | 'stock-high' | 'stock-low
 @Component({
   selector: 'app-amul-products',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule],
+  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule, PaginationControls],
   templateUrl: './amul-products.html'
 })
 export class AmulProducts implements OnInit {
@@ -59,6 +60,9 @@ export class AmulProducts implements OnInit {
   stockHistoryProduct: AmulProduct | null = null;
   stockHistory: AmulStockHistoryEntry[] = [];
   stockHistoryLoading = false;
+  stockHistoryTotal = 0;
+  stockHistoryPage = 1;
+  stockHistoryPageSize = 10;
   stockHistoryFrom = '';
   stockHistoryTo = '';
   searchText = '';
@@ -72,6 +76,9 @@ export class AmulProducts implements OnInit {
   barcodeLookupMessage = '';
   barcodeLookupLoading = false;
   barcodeApiUnavailable = false;
+  page = 1;
+  pageSize = 10;
+  totalProducts = 0;
 
   constructor(
     private amulService: AmulService,
@@ -85,21 +92,8 @@ export class AmulProducts implements OnInit {
   }
 
   get visibleProducts(): AmulProduct[] {
-    const needle = this.searchText.trim().toLocaleLowerCase();
     const inventoryById = new Map(this.inventory.map(item => [item.productId, item]));
-    const filtered = this.products.filter(product => {
-      const item = inventoryById.get(product._id);
-      const matchesSearch = !needle ||
-        product.name.toLocaleLowerCase().includes(needle) ||
-        product.barcode.toLocaleLowerCase().includes(needle);
-      const matchesStock = this.stockFilter === 'all' ||
-        (this.stockFilter === 'available' && product.currentStock > 0) ||
-        (this.stockFilter === 'low' && product.currentStock > 0 && product.currentStock <= product.minStock) ||
-        (this.stockFilter === 'out' && product.currentStock === 0);
-      return matchesSearch && matchesStock && (!this.canManageAmul || !!item);
-    });
-
-    return filtered.sort((a, b) => {
+    return this.products.filter(product => !this.canManageAmul || inventoryById.has(product._id)).sort((a, b) => {
       const first = inventoryById.get(a._id);
       const second = inventoryById.get(b._id);
       if (!first || !second) return 0;
@@ -109,6 +103,22 @@ export class AmulProducts implements OnInit {
       if (this.sortBy === 'stock-low') return first.currentStock - second.currentStock;
       return a.name.localeCompare(b.name);
     });
+  }
+
+  onProductFiltersChanged(): void {
+    this.page = 1;
+    this.loadProducts();
+  }
+
+  onSortChanged(): void {
+    this.page = 1;
+    this.loadProducts();
+  }
+
+  onPageChange(event: PageChange): void {
+    this.page = event.page;
+    this.pageSize = event.pageSize;
+    this.loadProducts();
   }
 
   get canManageAmul(): boolean {
@@ -384,11 +394,13 @@ export class AmulProducts implements OnInit {
       this.snackBar.open('Choose a valid date range with the start date on or before the end date.', 'Close', { duration: 3500 });
       return;
     }
+    this.stockHistoryPage = 1;
     this.loadStockHistory();
   }
 
   resetStockHistoryRange(): void {
     this.setRecentStockHistoryRange();
+    this.stockHistoryPage = 1;
     this.loadStockHistory();
   }
 
@@ -411,13 +423,16 @@ export class AmulProducts implements OnInit {
     if (!this.stockHistoryProduct) return;
     this.stockHistoryLoading = true;
     this.stockHistory = [];
-    this.amulService.getProductStockHistory(
+    this.stockHistoryTotal = 0;
+    this.amulService.getProductStockHistoryPage(
       this.stockHistoryProduct._id,
       this.stockHistoryFrom,
-      this.stockHistoryTo
+      this.stockHistoryTo,
+      { page: this.stockHistoryPage, limit: this.stockHistoryPageSize }
     ).subscribe({
-      next: movements => {
-        this.stockHistory = movements;
+      next: result => {
+        this.stockHistory = result.items;
+        this.stockHistoryTotal = result.total;
         this.stockHistoryLoading = false;
         this.cdr.markForCheck();
       },
@@ -435,15 +450,29 @@ export class AmulProducts implements OnInit {
     this.stockHistory = [];
   }
 
+  onStockHistoryPageChange(event: PageChange): void {
+    this.stockHistoryPage = event.page;
+    this.stockHistoryPageSize = event.pageSize;
+    this.loadStockHistory();
+  }
+
   loadProducts(): void {
     this.loading = true;
+    const pageParams = {
+      page: this.page,
+      limit: this.pageSize,
+      search: this.searchText.trim(),
+      stock: this.stockFilter,
+      sort: this.sortBy
+    };
     if (this.canManageAmul) {
       forkJoin({
-        products: this.amulService.getProducts(),
+        products: this.amulService.getProductsPage(pageParams),
         inventory: this.amulService.getInventorySummary()
       }).subscribe({
         next: ({ products, inventory }) => {
-          this.products = products;
+          this.products = products.items;
+          this.totalProducts = products.total;
           this.inventory = inventory;
           this.loading = false;
           this.cdr.markForCheck();
@@ -453,11 +482,12 @@ export class AmulProducts implements OnInit {
       return;
     }
     forkJoin({
-      products: this.amulService.getProducts(),
+      products: this.amulService.getProductsPage(pageParams),
       receipts: this.amulService.getTodayStockSummary()
     }).subscribe({
       next: ({ products, receipts }) => {
-        this.products = products;
+        this.products = products.items;
+        this.totalProducts = products.total;
         this.inventory = [];
         this.todayStockSummary = new Map(receipts.map(summary => [summary.productId, summary]));
         this.loading = false;
