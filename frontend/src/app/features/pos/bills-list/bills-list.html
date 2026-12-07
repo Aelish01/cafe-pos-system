@@ -54,6 +54,16 @@
           <span class="stat-label">Total Sales</span>
           <span class="stat-value accent">₹{{ totalSales.toFixed(2) }}</span>
         </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+          <span class="stat-label">Cash Bills</span>
+          <span class="stat-value">{{ cashBillCount }}</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+          <span class="stat-label">Online Bills</span>
+          <span class="stat-value">{{ onlineBillCount }}</span>
+        </div>
         <button mat-icon-button (click)="loadBills()" matTooltip="Refresh" aria-label="Refresh bills">
           <mat-icon>refresh</mat-icon>
         </button>

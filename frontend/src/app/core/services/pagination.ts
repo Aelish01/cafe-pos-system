@@ -5,6 +5,7 @@ export interface PaginatedResponse<T> {
   limit: number;
   totalPages: number;
   totalAmount?: number;
+  paymentCounts?: { cash: number; online: number };
 }
 
 export interface PaginationParams {

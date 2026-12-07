@@ -44,6 +44,8 @@ export class BillsList implements OnInit {
   bills: Bill[] = [];
   isLoading = true;
   totalSales = 0;
+  cashBillCount = 0;
+  onlineBillCount = 0;
   totalItems = 0;
   page = 1;
   pageSize = 10;
@@ -79,10 +81,14 @@ export class BillsList implements OnInit {
           this.bills = result;
           this.totalItems = result.length;
           this.totalSales = result.reduce((sum, bill) => sum + bill.totalAmount, 0);
+          this.cashBillCount = result.filter(bill => bill.paymentMethod === 'cash').length;
+          this.onlineBillCount = result.filter(bill => bill.paymentMethod === 'online').length;
         } else {
           this.bills = result.items;
           this.totalItems = result.total;
           this.totalSales = result.totalAmount || 0;
+          this.cashBillCount = result.paymentCounts?.cash || 0;
+          this.onlineBillCount = result.paymentCounts?.online || 0;
         }
         this.isLoading = false;
         this.cdr.markForCheck();

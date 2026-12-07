@@ -118,23 +118,23 @@ export class BillService {
     const remoteBills = this.offlineSync.isOnline
       ? this.http.get<Bill[]>(`${this.API}/bills/today`).pipe(
           catchError(error => this.offlineSync.isTransientError(error)
-            ? from(this.offlineDatabase.getMaster<Bill[]>('cafe-today-bills')).pipe(map(bills => bills || []))
+            ? from(this.offlineDatabase.getMaster<Bill[]>('cafe-today-bills-v2')).pipe(map(bills => bills || []))
             : throwError(() => error))
         )
-      : from(this.offlineDatabase.getMaster<Bill[]>('cafe-today-bills')).pipe(map(bills => bills || []));
+      : from(this.offlineDatabase.getMaster<Bill[]>('cafe-today-bills-v2')).pipe(map(bills => bills || []));
 
     return remoteBills.pipe(
+      switchMap(bills => from(this.offlineDatabase.saveMaster('cafe-today-bills-v2', bills)).pipe(
+        map(() => bills)
+      )),
       switchMap(bills => from(this.offlineSync.localRecords<Bill>('cafe-bill')).pipe(
         map(localBills => this.mergeTodayBills(bills, localBills))
-      )),
-      switchMap(bills => from(this.offlineDatabase.saveMaster('cafe-today-bills', bills)).pipe(
-        switchMap(() => of(bills))
       ))
     );
   }
 
   private getTodayBillsPage(params: PaginationParams): Observable<PaginatedResponse<Bill>> {
-    const cacheKey = `cafe-today-bills-page-${params.page}-${params.limit}`;
+    const cacheKey = `cafe-today-bills-page-v2-${params.page}-${params.limit}`;
     const remotePage = this.offlineSync.isOnline
       ? this.http.get<PaginatedResponse<Bill>>(`${this.API}/bills/today`, { params: {
           page: params.page,
@@ -146,29 +146,37 @@ export class BillService {
         )
       : this.getCachedTodayBillsPage(params, cacheKey);
     return remotePage.pipe(
-      switchMap(result => from(this.offlineSync.localRecords<Bill>('cafe-bill')).pipe(
-        map(localBills => {
-          if (params.page !== 1) return result;
-          const remoteIds = new Set(result.items.map(bill => bill.clientOperationId).filter(Boolean));
-          const local = localBills.filter(bill =>
-            !bill.syncState || bill.syncState !== 'synced' &&
-            (!bill.clientOperationId || !remoteIds.has(bill.clientOperationId))
-          );
-          const merged = [...result.items, ...local].sort(
-            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          );
-          const items = merged.slice(0, params.limit);
-          return {
-            ...result,
-            items,
-            total: result.total + local.length,
-            totalPages: Math.ceil((result.total + local.length) / params.limit),
-            totalAmount: (result.totalAmount || 0) + local.reduce((total, bill) => total + bill.totalAmount, 0)
-          };
-        })
-      )),
       switchMap(result => from(this.offlineDatabase.saveMaster(cacheKey, result)).pipe(
         map(() => result)
+      )),
+      switchMap(result => from(this.offlineSync.localRecords<Bill>('cafe-bill')).pipe(
+        map(localBills => {
+          const local = localBills.filter(bill =>
+            (!bill.syncState || bill.syncState !== 'synced') &&
+            (params.page !== 1 || !bill.clientOperationId ||
+              !result.items.some(remote => remote.clientOperationId === bill.clientOperationId))
+          );
+          const merged = params.page === 1 ? [...result.items, ...local].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          ).slice(0, params.limit) : result.items;
+          const paymentCounts = local.reduce(
+            (counts, bill) => {
+              if (bill.paymentMethod === 'cash' || bill.paymentMethod === 'online') {
+                counts[bill.paymentMethod] += 1;
+              }
+              return counts;
+            },
+            { cash: result.paymentCounts?.cash || 0, online: result.paymentCounts?.online || 0 }
+          );
+          return {
+            ...result,
+            items: merged,
+            total: result.total + local.length,
+            totalPages: Math.ceil((result.total + local.length) / params.limit),
+            totalAmount: (result.totalAmount || 0) + local.reduce((total, bill) => total + bill.totalAmount, 0),
+            paymentCounts
+          };
+        })
       ))
     );
   }
@@ -180,10 +188,19 @@ export class BillService {
     return from(this.offlineDatabase.getMaster<PaginatedResponse<Bill>>(cacheKey)).pipe(
       switchMap(cached => cached
         ? of(cached)
-        : from(this.offlineDatabase.getMaster<Bill[]>('cafe-today-bills')).pipe(
+        : from(this.offlineDatabase.getMaster<Bill[]>('cafe-today-bills-v2')).pipe(
             map(bills => {
               const sorted = (bills || []).slice().sort(
                 (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+              );
+              const paymentCounts = sorted.reduce(
+                (counts, bill) => {
+                  if (bill.paymentMethod === 'cash' || bill.paymentMethod === 'online') {
+                    counts[bill.paymentMethod] += 1;
+                  }
+                  return counts;
+                },
+                { cash: 0, online: 0 }
               );
               return {
                 items: sorted.slice((params.page - 1) * params.limit, params.page * params.limit),
@@ -191,7 +208,8 @@ export class BillService {
                 page: params.page,
                 limit: params.limit,
                 totalPages: Math.ceil(sorted.length / params.limit),
-                totalAmount: sorted.reduce((total, bill) => total + bill.totalAmount, 0)
+                totalAmount: sorted.reduce((total, bill) => total + bill.totalAmount, 0),
+                paymentCounts
               };
             })
           ))

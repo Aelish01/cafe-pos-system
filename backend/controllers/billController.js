@@ -149,17 +149,26 @@ exports.getAllBills = async (req, res) => {
       .populate('createdBy', 'name username')
       .populate('items.menuItemId', 'image');
     if (!pagination) return res.json(withItemImages(await query));
-    const [bills, total, amountAggregate] = await Promise.all([
+    const [bills, total, amountAggregate, paymentAggregate] = await Promise.all([
       query.skip(pagination.skip).limit(pagination.limit),
       Bill.countDocuments(filter),
       Bill.aggregate([
         { $match: filter },
         { $group: { _id: null, totalAmount: { $sum: '$totalAmount' } } }
+      ]),
+      Bill.aggregate([
+        { $match: filter },
+        { $group: { _id: '$paymentMethod', count: { $sum: 1 } } }
       ])
     ]);
+    const paymentCounts = { cash: 0, online: 0 };
+    for (const payment of paymentAggregate) {
+      if (payment._id === 'cash' || payment._id === 'online') paymentCounts[payment._id] = payment.count;
+    }
     res.json({
       ...paginated(withItemImages(bills), total, pagination),
-      totalAmount: amountAggregate[0]?.totalAmount || 0
+      totalAmount: amountAggregate[0]?.totalAmount || 0,
+      paymentCounts
     });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -186,17 +195,26 @@ exports.getTodayBills = async (req, res) => {
       .sort({ createdAt: -1, _id: -1 })
       .populate('items.menuItemId', 'image');
     if (!pagination) return res.json(withItemImages(await query));
-    const [bills, total, amountAggregate] = await Promise.all([
+    const [bills, total, amountAggregate, paymentAggregate] = await Promise.all([
       query.skip(pagination.skip).limit(pagination.limit),
       Bill.countDocuments(filter),
       Bill.aggregate([
         { $match: filter },
         { $group: { _id: null, totalAmount: { $sum: '$totalAmount' } } }
+      ]),
+      Bill.aggregate([
+        { $match: filter },
+        { $group: { _id: '$paymentMethod', count: { $sum: 1 } } }
       ])
     ]);
+    const paymentCounts = { cash: 0, online: 0 };
+    for (const payment of paymentAggregate) {
+      if (payment._id === 'cash' || payment._id === 'online') paymentCounts[payment._id] = payment.count;
+    }
     res.json({
       ...paginated(withItemImages(bills), total, pagination),
-      totalAmount: amountAggregate[0]?.totalAmount || 0
+      totalAmount: amountAggregate[0]?.totalAmount || 0,
+      paymentCounts
     });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
