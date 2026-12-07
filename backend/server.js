@@ -38,13 +38,17 @@ const menuRoutes = require('./routes/menuRoutes');
 const billRoutes = require('./routes/billRoutes');
 const userRoutes = require('./routes/userRoutes');
 const amulRoutes = require('./routes/amulRoutes');
+const amulAiRoutes = require('./routes/amulAiRoutes');
+const amulStoreRoutes = require('./routes/amulStoreRoutes');
 
 // API Endpoints
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/bills', billRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/amul/ai', amulAiRoutes);
 app.use('/api/amul', amulRoutes);
+app.use('/api/amul-store', amulStoreRoutes);
 
 const PORT = process.env.PORT || 5000;
 

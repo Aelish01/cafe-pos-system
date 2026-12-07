@@ -11,6 +11,7 @@ const movementSchema = new mongoose.Schema({
   unitPrice: { type: Number, min: 0 },
   unitCost: { type: Number, min: 0 },
   referenceId: { type: mongoose.Schema.Types.ObjectId },
+  batchId: { type: mongoose.Schema.Types.ObjectId, ref: 'AmulBatch', default: null },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   createdByName: { type: String, default: '' },
   createdAt: { type: Date, default: Date.now, index: true }

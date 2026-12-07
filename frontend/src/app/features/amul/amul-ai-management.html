@@ -1,0 +1,135 @@
+<div class="amul-ai-management">
+<div class="amul-page-heading ai-heading">
+  <div><span class="amul-eyebrow">AI RETAIL COPILOT</span><h1>Smart Parlour Management</h1>
+    <p>Live stock signals, expiry prevention, cold-storage planning, customer orders and local promotions.</p></div>
+  <div class="ai-heading-actions">
+    <select aria-label="Promotion language" [(ngModel)]="locale">
+      <option value="en">English</option><option value="hi">हिन्दी</option><option value="gu">ગુજરાતી</option>
+    </select>
+    <button class="amul-button secondary" type="button" (click)="loadOverview()" [disabled]="loading">Refresh insights</button>
+  </div>
+</div>
+
+<div *ngIf="loading" class="amul-empty">Analyzing live inventory and sales...</div>
+<ng-container *ngIf="overview as data">
+  <section class="ai-context-bar">
+    <div><span>SEASONAL SIGNAL</span><strong>{{ data.season | titlecase }}</strong></div>
+    <div><span>UPCOMING EVENT</span><strong>{{ data.festival.name }} · {{ data.festival.date | date:'mediumDate' }}</strong></div>
+    <div><span>WEATHER</span><strong *ngIf="data.weather">{{ data.weather.temperatureC }}°C · {{ data.weather.condition }}</strong>
+      <strong *ngIf="!data.weather">Seasonal estimate · weather key not configured</strong></div>
+    <p>Forecasts use the last 60 days of sales and each SKU's seasonality and supplier lead time.</p>
+  </section>
+
+  <div class="ai-overview-grid">
+    <section class="amul-panel ai-panel">
+      <div class="ai-section-title"><div><span class="ai-icon">📦</span><h2>Reorder forecast</h2></div>
+        <span>{{ data.forecast.length }} SKUs</span></div>
+      <p class="ai-muted">Suggested buy quantity considers sales velocity, safety stock, season and optional live weather.</p>
+      <div class="ai-table-scroll"><table class="amul-table">
+        <thead><tr><th>Product</th><th>Stock</th><th>Daily avg.</th><th>Margin</th><th>Suggested order</th></tr></thead>
+        <tbody><tr *ngFor="let item of data.forecast | slice:0:10">
+          <td><strong>{{ item.name }}</strong><small class="ai-subtext">{{ item.category }}</small></td>
+          <td>{{ item.currentStock }}</td><td>{{ item.dailyAverage }}</td><td>{{ item.marginPercent }}%</td>
+          <td><span class="amul-badge" [class.warning]="item.suggestedReorder > 0">{{ item.suggestedReorder }}</span></td>
+        </tr></tbody>
+      </table></div>
+    </section>
+
+    <section class="amul-panel ai-panel">
+      <div class="ai-section-title"><div><span class="ai-icon">❄️</span><h2>Chiller & freezer capacity</h2></div></div>
+      <p class="ai-muted">Capacity is based on per-SKU storage litres and current stock.</p>
+      <div class="ai-capacity" *ngFor="let storage of [{key:'chiller', label:'Chiller'}, {key:'freezer', label:'Freezer'}]">
+        <div><strong>{{ storage.label }}</strong><span>{{ data.coldStorage[storage.key]?.used || 0 }} / {{ data.coldStorage[storage.key]?.capacity || 0 }} L</span></div>
+        <div class="ai-progress"><i [style.width.%]="data.coldStorage[storage.key]?.capacity ? (data.coldStorage[storage.key].used / data.coldStorage[storage.key].capacity * 100) : 0"></i></div>
+        <small>{{ data.coldStorage[storage.key]?.available || 0 }} L available</small>
+      </div>
+      <div class="ai-priority-note">Prioritize products with strong sell-through and margin when cold capacity is tight.</div>
+    </section>
+  </div>
+
+  <div class="ai-overview-grid">
+    <section class="amul-panel ai-panel ai-expiry-panel">
+      <div class="ai-section-title"><div><span class="ai-icon">⏳</span><h2>Expiry watch</h2></div><span class="amul-badge danger">{{ data.expiryAlerts.length }} alerts</span></div>
+      <p class="ai-muted">Tracked batches expiring in 5 days; legacy product dates are labelled as untracked.</p>
+      <div *ngIf="!data.expiryAlerts.length" class="amul-empty">No near-expiry stock alerts.</div>
+      <div class="ai-expiry-row" *ngFor="let alert of data.expiryAlerts">
+        <div><strong>{{ alert.product }}</strong><small>{{ alert.quantity }} units · expires {{ alert.expiryDate | date:'mediumDate' }}</small>
+          <span class="amul-badge danger" *ngIf="alert.daysRemaining <= 0">Expired</span>
+          <span class="amul-badge warning" *ngIf="alert.daysRemaining > 0">{{ alert.daysRemaining }} days left</span>
+          <small *ngIf="alert.batchUntracked" class="ai-warning-text">Batch-level tracking needed</small>
+        </div>
+        <button class="amul-button secondary" type="button" (click)="expiryDeal(alert)">Draft flash deal</button>
+      </div>
+    </section>
+
+    <section class="amul-panel ai-panel">
+      <div class="ai-section-title"><div><span class="ai-icon">🎁</span><h2>Party & festival bundles</h2></div></div>
+      <p class="ai-muted">Build stock-aware add-on packs for family weekends, birthdays and festivals.</p>
+      <div class="ai-bundle-actions">
+        <button type="button" class="amul-button secondary" (click)="generateBundles('birthday party')">Birthday</button>
+        <button type="button" class="amul-button secondary" (click)="generateBundles('weekend family')">Family weekend</button>
+        <button type="button" class="amul-button secondary" (click)="generateBundles('festival')">Festival</button>
+      </div>
+      <div class="ai-bundle-list" *ngIf="bundles.length">
+        <div *ngFor="let product of bundles"><span><strong>{{ product.name }}</strong><small>{{ product.category }} · {{ product.currentStock }} in stock</small></span><b>₹{{ product.price.toFixed(2) }}</b></div>
+      </div>
+      <p *ngIf="bundles.length" class="ai-muted">Suggested items are editable before you publish an offer.</p>
+    </section>
+  </div>
+
+  <div class="ai-overview-grid">
+    <section class="amul-panel ai-panel">
+      <div class="ai-section-title"><div><span class="ai-icon">📈</span><h2>Volume vs. margin</h2></div></div>
+      <div class="ai-leader-columns">
+        <div><h3>Fastest moving · 60 days</h3><div class="ai-leader-row" *ngFor="let item of data.volumeLeaders; let i = index"><b>{{ i + 1 }}</b><span>{{ item.name }}</span><strong>{{ item.quantity }} sold</strong></div></div>
+        <div><h3>Highest unit margin</h3><div class="ai-leader-row" *ngFor="let item of data.marginLeaders; let i = index"><b>{{ i + 1 }}</b><span>{{ item.name }}</span><strong>₹{{ item.margin.toFixed(2) }} · {{ item.marginPercent }}%</strong></div></div>
+      </div>
+      <p class="ai-priority-note">Bundle high-volume staples with high-margin treats; verify your actual costs before setting combo prices.</p>
+    </section>
+
+    <section class="amul-panel ai-panel">
+      <div class="ai-section-title"><div><span class="ai-icon">💬</span><h2>WhatsApp promotion writer</h2></div></div>
+      <label class="ai-input-label">Product / flavour<input [(ngModel)]="promotionProduct" placeholder="e.g. New mango ice cream"></label>
+      <label class="ai-input-label">Verified offer or stock fact<input [(ngModel)]="promotionDeal" placeholder="e.g. Fresh stock arrived today"></label>
+      <button class="amul-button" type="button" (click)="generatePromotion()" [disabled]="generating">
+        {{ generating ? 'Writing…' : 'Generate message' }}
+      </button>
+      <textarea *ngIf="promotionText" class="ai-promotion-text" [(ngModel)]="promotionText" maxlength="500"></textarea>
+      <a *ngIf="promotionText" class="amul-button secondary ai-whatsapp-link" [href]="whatsappLink(promotionText)" target="_blank" rel="noopener noreferrer">Open WhatsApp to share</a>
+    </section>
+  </div>
+
+  <section class="amul-panel ai-panel">
+    <div class="ai-section-title"><div><span class="ai-icon">🔔</span><h2>Repeat customer reminders</h2></div><span>{{ data.repeatCustomers.length }} customers</span></div>
+    <p class="ai-muted">Opt-in follow-up suggestions from completed online orders. Click to open a pre-filled message; review before sending.</p>
+    <div class="ai-repeat-list" *ngIf="data.repeatCustomers.length">
+      <article *ngFor="let customer of data.repeatCustomers">
+        <div><strong>{{ customer.name }}</strong><small>{{ customer.count }} orders · avg ₹{{ customer.averageValue | number:'1.0-0' }} · last {{ customer.latest | date:'mediumDate' }}</small></div>
+        <a [href]="whatsappLink(reminderText(customer), customer.phone)" target="_blank" rel="noopener noreferrer">Draft reorder reminder</a>
+      </article>
+    </div>
+    <div *ngIf="!data.repeatCustomers.length" class="amul-empty">Repeat-customer reminders appear after customers place multiple orders.</div>
+  </section>
+</ng-container>
+
+<section class="amul-panel ai-panel ai-orders-panel">
+  <div class="ai-section-title"><div><span class="ai-icon">🛍️</span><h2>Customer orders</h2></div>
+    <select [(ngModel)]="orderStatusFilter" (ngModelChange)="onOrderFilterChanged()" aria-label="Filter customer orders">
+      <option value="">All statuses</option><option value="placed">New</option><option value="accepted">Accepted</option>
+      <option value="ready">Ready</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
+    </select>
+  </div>
+  <div *ngIf="loadingOrders" class="amul-empty">Loading customer orders...</div>
+  <div *ngIf="!loadingOrders && !orders.length" class="amul-empty">No matching online orders.</div>
+  <div class="ai-order-card" *ngFor="let order of orders">
+    <div class="ai-order-main"><div><strong>{{ order.customerId?.name || 'Customer' }}</strong><small>{{ order.customerId?.phone }} · {{ order.createdAt | date:'short' }}</small></div>
+      <span class="amul-badge" [class.warning]="order.status === 'placed' || order.status === 'accepted'">{{ order.status | titlecase }}</span></div>
+    <div class="ai-order-items"><span *ngFor="let item of order.items">{{ item.name }} × {{ item.quantity }}</span></div>
+    <div class="ai-order-main"><span>{{ order.fulfilment | titlecase }} <ng-container *ngIf="order.deliveryAddress">· {{ order.deliveryAddress }}</ng-container></span>
+      <strong>₹{{ order.subtotal.toFixed(2) }}</strong></div>
+    <div class="ai-order-actions" *ngIf="orderNextStatus(order) as next">
+      <button class="amul-button" type="button" (click)="updateOrder(order, next)">Mark {{ next }}</button>
+      <button *ngIf="order.status !== 'ready'" class="amul-button danger" type="button" (click)="updateOrder(order, 'cancelled')">Cancel & restock</button>
+    </div>
+  </div>
+</section>

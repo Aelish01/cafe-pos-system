@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const AmulProduct = require('../models/AmulProduct');
 const AmulSale = require('../models/AmulSale');
 const AmulStockMovement = require('../models/AmulStockMovement');
+const AmulBatch = require('../models/AmulBatch');
 const createAmulInvoiceNumber = require('../utils/createAmulInvoiceNumber');
 const { getPagination, paginated } = require('../utils/pagination');
 
@@ -36,6 +37,18 @@ function validDate(value) {
 
 function normalizeBarcode(value) {
   return typeof value === 'string' ? value.trim().toUpperCase() : '';
+}
+
+async function getSellableStock(product, session) {
+  const query = AmulBatch.find({ productId: product._id, quantityRemaining: { $gt: 0 } })
+    .select('quantityRemaining expiryDate');
+  if (session) query.session(session);
+  const batches = await query.lean();
+  if (!batches.length) return product.expiryDate && product.expiryDate < new Date() ? 0 : product.currentStock;
+  const tracked = batches.reduce((sum, batch) => sum + batch.quantityRemaining, 0);
+  const unexpired = batches.filter(batch => batch.expiryDate >= new Date())
+    .reduce((sum, batch) => sum + batch.quantityRemaining, 0);
+  return Math.min(product.currentStock, Math.max(product.currentStock - tracked, 0) + unexpired);
 }
 
 function movementResponse(movement) {
@@ -119,6 +132,21 @@ function validateProductFields(fields, partial = false) {
   }
   if (fields.expiryDate !== undefined && fields.expiryDate !== null && fields.expiryDate !== '') {
     if (!validDate(fields.expiryDate)) return 'expiryDate must be a valid date';
+  }
+  if (fields.storageLitres !== undefined && (!Number.isFinite(fields.storageLitres) || fields.storageLitres < 0)) {
+    return 'storageLitres must be a non-negative number';
+  }
+  if (fields.leadTimeDays !== undefined && (!Number.isInteger(fields.leadTimeDays) || fields.leadTimeDays < 0 || fields.leadTimeDays > 90)) {
+    return 'leadTimeDays must be an integer from 0 to 90';
+  }
+  if (fields.coldStorage !== undefined && !['ambient', 'chiller', 'freezer'].includes(fields.coldStorage)) {
+    return 'coldStorage must be ambient, chiller, or freezer';
+  }
+  if (fields.variant !== undefined && (typeof fields.variant !== 'string' || fields.variant.length > 60)) {
+    return 'variant must be 60 characters or fewer';
+  }
+  if (fields.packSize !== undefined && (typeof fields.packSize !== 'string' || fields.packSize.length > 40)) {
+    return 'packSize must be 40 characters or fewer';
   }
   return null;
 }
@@ -273,6 +301,13 @@ exports.createProduct = async (req, res) => {
       currentStock: initialQuantity,
       minStock: body.minStock ?? 0,
       expiryDate: body.expiryDate ? validDate(body.expiryDate) : null,
+      variant: body.variant || '',
+      packSize: body.packSize || '',
+      tags: Array.isArray(body.tags) ? body.tags.filter(tag => typeof tag === 'string').slice(0, 20) : [],
+      coldStorage: body.coldStorage || 'ambient',
+      storageLitres: body.storageLitres ?? 0,
+      leadTimeDays: body.leadTimeDays ?? 2,
+      seasonalFactors: body.seasonalFactors || {},
       category: body.category,
       isActive: body.isActive ?? true
     };
@@ -299,6 +334,16 @@ exports.createProduct = async (req, res) => {
           createdBy: req.user.id,
           createdByName: req.user.name || ''
         }], { session });
+        if (product.expiryDate) {
+          await AmulBatch.create([{
+            productId: product._id,
+            batchNumber: body.batchNumber || '',
+            quantityReceived: initialQuantity,
+            quantityRemaining: initialQuantity,
+            purchasePrice: product.purchasePrice,
+            expiryDate: product.expiryDate
+          }], { session });
+        }
       });
       res.status(201).json(product);
     } finally {
@@ -317,7 +362,8 @@ exports.updateProduct = async (req, res) => {
     const updates = {};
     for (const field of [
       'name', 'barcode', 'purchasePrice', 'sellingPrice',
-      'minStock', 'expiryDate', 'category', 'isActive'
+      'minStock', 'expiryDate', 'category', 'isActive', 'variant', 'packSize',
+      'tags', 'coldStorage', 'storageLitres', 'leadTimeDays', 'seasonalFactors'
     ]) {
       if (body[field] !== undefined) updates[field] = body[field];
     }
@@ -363,7 +409,7 @@ exports.deleteProduct = async (req, res) => {
 
 exports.createPurchase = async (req, res) => {
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-  const { productId, quantity, purchasePrice } = body;
+  const { productId, quantity, purchasePrice, expiryDate, batchNumber } = body;
   if (!mongoose.isValidObjectId(productId)) {
     return res.status(400).json({ message: 'A valid productId is required' });
   }
@@ -372,6 +418,12 @@ exports.createPurchase = async (req, res) => {
   }
   if (purchasePrice !== undefined && !isMoney(purchasePrice, { allowZero: false })) {
     return res.status(400).json({ message: 'purchasePrice must be a positive number when provided' });
+  }
+  if (expiryDate !== undefined && !validDate(expiryDate)) {
+    return res.status(400).json({ message: 'expiryDate must be a valid date when provided' });
+  }
+  if (batchNumber !== undefined && (typeof batchNumber !== 'string' || batchNumber.trim().length > 80)) {
+    return res.status(400).json({ message: 'batchNumber must be 80 characters or fewer' });
   }
 
   let session;
@@ -392,6 +444,17 @@ exports.createPurchase = async (req, res) => {
         throw error;
       }
       const recordedPurchasePrice = purchasePrice ?? updatedProduct.purchasePrice;
+      let batch = null;
+      if (expiryDate) {
+        [batch] = await AmulBatch.create([{
+          productId: updatedProduct._id,
+          batchNumber: batchNumber?.trim() || '',
+          quantityReceived: quantity,
+          quantityRemaining: quantity,
+          purchasePrice: recordedPurchasePrice,
+          expiryDate: validDate(expiryDate)
+        }], { session });
+      }
       [movement] = await AmulStockMovement.create([{
         productId: updatedProduct._id,
         productName: updatedProduct.name,
@@ -400,6 +463,7 @@ exports.createPurchase = async (req, res) => {
         quantity,
         unitPrice: recordedPurchasePrice,
         unitCost: recordedPurchasePrice,
+        batchId: batch?._id || null,
         createdBy: req.user.id,
         createdByName: req.user.name || ''
       }], { session });
@@ -445,6 +509,20 @@ exports.createStockAdjustment = async (req, res) => {
         const error = new Error(product ? 'Adjustment would reduce stock below zero' : 'Amul product not found or inactive');
         error.status = product ? 409 : 404;
         throw error;
+      }
+      if (quantityChange < 0) {
+        let remaining = Math.abs(quantityChange);
+        const batches = await AmulBatch.find({
+          productId: updates._id,
+          quantityRemaining: { $gt: 0 }
+        }).sort({ expiryDate: 1, receivedAt: 1, _id: 1 }).session(session);
+        for (const batch of batches) {
+          if (!remaining) break;
+          const removed = Math.min(batch.quantityRemaining, remaining);
+          batch.quantityRemaining -= removed;
+          remaining -= removed;
+          await batch.save({ session });
+        }
       }
       [movement] = await AmulStockMovement.create([{
         productId: updates._id,
@@ -538,6 +616,11 @@ exports.createSale = async (req, res) => {
           for (const [productId, quantity] of quantities) {
             const product = productById.get(productId);
             const requestedItem = requestedItems.get(productId);
+            if (quantity > await getSellableStock(product, session)) {
+              const error = new Error(`${product.name} has insufficient non-expired stock`);
+              error.status = 409;
+              throw error;
+            }
             if (offlineSnapshot && (
               typeof requestedItem?.name !== 'string' ||
               typeof requestedItem.barcode !== 'string' ||
@@ -596,7 +679,8 @@ exports.createSale = async (req, res) => {
             createdByName: req.user.name || ''
           });
 
-          for (const item of lineItems) {
+          for (let itemIndex = 0; itemIndex < lineItems.length; itemIndex += 1) {
+            const item = lineItems[itemIndex];
             const product = await AmulProduct.findOneAndUpdate(
               { _id: item.productId, isActive: true, currentStock: { $gte: item.quantity } },
               { $inc: { currentStock: -item.quantity } },
@@ -607,6 +691,22 @@ exports.createSale = async (req, res) => {
               error.status = 409;
               throw error;
             }
+            let remaining = item.quantity;
+            const batches = await AmulBatch.find({
+              productId: item.productId,
+              quantityRemaining: { $gt: 0 },
+              expiryDate: { $gte: new Date() }
+            }).sort({ expiryDate: 1, receivedAt: 1, _id: 1 }).session(session);
+            const allocations = [];
+            for (const batch of batches) {
+              if (!remaining) break;
+              const quantityFromBatch = Math.min(batch.quantityRemaining, remaining);
+              batch.quantityRemaining -= quantityFromBatch;
+              remaining -= quantityFromBatch;
+              allocations.push({ batchId: batch._id, quantity: quantityFromBatch });
+              await batch.save({ session });
+            }
+            sale.items[itemIndex].batchAllocations = allocations;
             await AmulStockMovement.create([{
               productId: item.productId,
               productName: item.name,
@@ -679,6 +779,13 @@ exports.deleteSale = async (req, res) => {
           { $inc: { currentStock: item.quantity } },
           { session }
         );
+        for (const allocation of item.batchAllocations || []) {
+          await AmulBatch.updateOne(
+            { _id: allocation.batchId },
+            { $inc: { quantityRemaining: allocation.quantity } },
+            { session }
+          );
+        }
       }
 
       await AmulStockMovement.deleteMany(

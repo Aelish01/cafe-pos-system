@@ -19,10 +19,13 @@ import { BarcodeTest } from './features/amul/barcode-test';
 import { AmulTodaySales } from './features/amul/amul-today-sales';
 import { AmulManager } from './features/amul/amul-manager';
 import { amulManagerGuard } from './core/guards/amul-manager-guard';
+import { AmulStorefront } from './features/amul/amul-storefront';
+import { AmulAiManagement } from './features/amul/amul-ai-management';
 
 export const routes: Routes = [
   { path: '', redirectTo: '/login', pathMatch: 'full' },
   { path: 'login', component: Login },
+  { path: 'amul-store', component: AmulStorefront },
   { 
     path: 'admin', 
     canActivate: [authGuard, adminGuard], 
@@ -57,6 +60,7 @@ export const routes: Routes = [
       { path: 'products', component: AmulProducts },
       { path: 'inventory', component: AmulInventory, canActivate: [amulManagerGuard] },
       { path: 'reports', component: AmulDashboard, canActivate: [amulManagerGuard] },
+      { path: 'ai', component: AmulAiManagement, canActivate: [amulManagerGuard] },
     ]
   },
   { path: '**', redirectTo: '/login' },

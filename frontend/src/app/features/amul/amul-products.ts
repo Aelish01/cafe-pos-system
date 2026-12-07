@@ -40,6 +40,13 @@ export class AmulProducts implements OnInit {
     sellingPrice: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0.01)]),
     initialQuantity: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0)]),
     minStock: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0)]),
+    variant: this.fb.nonNullable.control('', Validators.maxLength(60)),
+    packSize: this.fb.nonNullable.control('', Validators.maxLength(40)),
+    coldStorage: this.fb.nonNullable.control<'ambient' | 'chiller' | 'freezer'>('ambient'),
+    storageLitres: this.fb.nonNullable.control(0, Validators.min(0)),
+    leadTimeDays: this.fb.nonNullable.control(2, [Validators.min(0), Validators.max(90)]),
+    expiryDate: this.fb.nonNullable.control(''),
+    batchNumber: this.fb.nonNullable.control('', Validators.maxLength(80)),
     category: this.fb.nonNullable.control<AmulCategory>(AMUL_CATEGORIES[0]),
     isActive: this.fb.nonNullable.control(true)
   });
@@ -49,7 +56,9 @@ export class AmulProducts implements OnInit {
       Validators.min(1),
       Validators.pattern(/^[1-9]\d*$/)
     ]),
-    purchasePrice: this.fb.control<number | null>(null, Validators.min(0.01))
+    purchasePrice: this.fb.control<number | null>(null, Validators.min(0.01)),
+    expiryDate: this.fb.nonNullable.control(''),
+    batchNumber: this.fb.nonNullable.control('', Validators.maxLength(80))
   });
   products: AmulProduct[] = [];
   inventory: AmulInventorySummary[] = [];
@@ -171,6 +180,13 @@ export class AmulProducts implements OnInit {
       sellingPrice: 0,
       initialQuantity: 0,
       minStock: 0,
+      variant: '',
+      packSize: '',
+      coldStorage: 'ambient',
+      storageLitres: 0,
+      leadTimeDays: 2,
+      expiryDate: '',
+      batchNumber: '',
       category: AMUL_CATEGORIES[0],
       isActive: true
     });
@@ -238,7 +254,9 @@ export class AmulProducts implements OnInit {
       quantity: Number(value.quantity),
       ...(this.canManageAmul && value.purchasePrice !== null
         ? { purchasePrice: Number(value.purchasePrice) }
-        : {})
+        : {}),
+      ...(value.expiryDate ? { expiryDate: value.expiryDate } : {}),
+      ...(value.batchNumber.trim() ? { batchNumber: value.batchNumber.trim() } : {})
     }).subscribe({
       next: movement => {
         this.saving = false;
@@ -248,7 +266,7 @@ export class AmulProducts implements OnInit {
           this.resetForm();
         } else {
           this.editingProduct = { ...product, currentStock: product.currentStock + movement.quantity };
-          this.receiveForm.reset({ quantity: 0, purchasePrice: null });
+          this.receiveForm.reset({ quantity: 0, purchasePrice: null, expiryDate: '', batchNumber: '' });
         }
         this.loadProducts();
         this.cdr.markForCheck();
@@ -267,7 +285,7 @@ export class AmulProducts implements OnInit {
     this.formError = '';
     this.matchedBarcodeProduct = null;
     if (!this.canManageAmul) {
-      this.receiveForm.reset({ quantity: 0, purchasePrice: null });
+      this.receiveForm.reset({ quantity: 0, purchasePrice: null, expiryDate: '', batchNumber: '' });
       this.showProductModal = true;
       return;
     }
@@ -278,10 +296,17 @@ export class AmulProducts implements OnInit {
       sellingPrice: product.sellingPrice,
       initialQuantity: 0,
       minStock: product.minStock,
+      variant: product.variant || '',
+      packSize: product.packSize || '',
+      coldStorage: product.coldStorage || 'ambient',
+      storageLitres: product.storageLitres || 0,
+      leadTimeDays: product.leadTimeDays ?? 2,
+      expiryDate: product.expiryDate ? product.expiryDate.slice(0, 10) : '',
+      batchNumber: '',
       category: product.category,
       isActive: product.isActive
     });
-    this.receiveForm.reset({ quantity: 0, purchasePrice: null });
+    this.receiveForm.reset({ quantity: 0, purchasePrice: null, expiryDate: '', batchNumber: '' });
     this.showProductModal = true;
     setTimeout(() => this.barcodeInput?.nativeElement.focus(), 0);
   }
@@ -326,7 +351,13 @@ export class AmulProducts implements OnInit {
       purchasePrice: Number(value.purchasePrice),
       sellingPrice: Number(value.sellingPrice),
       minStock: Number(value.minStock),
-      category: value.category
+      category: value.category,
+      variant: value.variant.trim(),
+      packSize: value.packSize.trim(),
+      coldStorage: value.coldStorage,
+      storageLitres: Number(value.storageLitres),
+      leadTimeDays: Number(value.leadTimeDays),
+      expiryDate: value.expiryDate || null
     };
     const payload: Partial<AmulProductUpdate> = {
       ...productFields,
@@ -338,7 +369,8 @@ export class AmulProducts implements OnInit {
       ? this.amulService.updateProduct(this.editingId, payload)
       : this.amulService.createProduct({
           ...productFields,
-          initialQuantity: Number(value.initialQuantity)
+          initialQuantity: Number(value.initialQuantity),
+          batchNumber: value.batchNumber.trim()
         } satisfies AmulProductCreate);
     request.subscribe({
       next: product => {
@@ -373,11 +405,18 @@ export class AmulProducts implements OnInit {
       sellingPrice: 0,
       initialQuantity: 0,
       minStock: 0,
+      variant: '',
+      packSize: '',
+      coldStorage: 'ambient',
+      storageLitres: 0,
+      leadTimeDays: 2,
+      expiryDate: '',
+      batchNumber: '',
       category: AMUL_CATEGORIES[0],
       isActive: true
     });
     this.editingProduct = null;
-    this.receiveForm.reset({ quantity: 0, purchasePrice: null });
+    this.receiveForm.reset({ quantity: 0, purchasePrice: null, expiryDate: '', batchNumber: '' });
   }
 
   openStockHistory(product: AmulProduct): void {

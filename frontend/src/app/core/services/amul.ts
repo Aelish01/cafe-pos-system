@@ -32,6 +32,13 @@ export interface AmulProduct {
   currentStock: number;
   minStock: number;
   expiryDate: string | null;
+  variant?: string;
+  packSize?: string;
+  tags?: string[];
+  coldStorage?: 'ambient' | 'chiller' | 'freezer';
+  storageLitres?: number;
+  leadTimeDays?: number;
+  seasonalFactors?: { summer?: number; monsoon?: number; winter?: number };
   category: AmulCategory;
   isActive: boolean;
   createdAt: string;
@@ -167,8 +174,12 @@ export interface ExternalBarcodeLookupResponse {
 export type AmulProductInput = Omit<AmulProduct, '_id' | 'createdAt'>;
 export type AmulProductCreate = Omit<AmulProductInput, 'currentStock' | 'isActive' | 'expiryDate'> & {
   initialQuantity: number;
+  expiryDate?: string | null;
+  batchNumber?: string;
 };
-export type AmulProductUpdate = Omit<AmulProductInput, 'currentStock' | 'expiryDate'>;
+export type AmulProductUpdate = Omit<AmulProductInput, 'currentStock' | 'expiryDate'> & {
+  expiryDate?: string | null;
+};
 
 @Injectable({ providedIn: 'root' })
 export class AmulService {
@@ -248,6 +259,8 @@ export class AmulService {
     productId: string;
     quantity: number;
     purchasePrice?: number;
+    expiryDate?: string;
+    batchNumber?: string;
   }): Observable<AmulMovement> {
     return this.http.post<AmulMovement>(`${this.API}/purchases`, purchase).pipe(
       concatMap(movement => from(this.updateCachedProducts(products =>

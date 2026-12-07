@@ -1,0 +1,103 @@
+<main class="amul-storefront">
+  <header class="store-topbar">
+    <a class="store-logo" href="/amul-store"><span>AR</span><strong>Amul Parlour</strong></a>
+    <div class="store-languages" aria-label="Choose language">
+      <button *ngFor="let language of [{id: 'en', name: 'EN'}, {id: 'hi', name: 'हिं'}, {id: 'gu', name: 'ગુ'}]"
+        type="button" [class.active]="locale === language.id" (click)="setLocale($any(language.id))">{{ language.name }}</button>
+    </div>
+  </header>
+
+  <section class="store-hero">
+    <span class="store-eyebrow">FRESH • FROZEN • DELICIOUS</span>
+    <h1>{{ text('Your Amul favourites, delivered fresh.', 'आपके पसंदीदा अमूल उत्पाद, ताज़ा आपके घर।', 'તમારા મનપસંદ અમૂલ ઉત્પાદનો, તાજા તમારા ઘરે.') }}</h1>
+    <p>{{ text('Browse live stock and order for pickup or home delivery.', 'लाइव स्टॉक देखें और पिकअप या होम डिलीवरी के लिए ऑर्डर करें।', 'લાઈવ સ્ટોક જુઓ અને પિકઅપ અથવા હોમ ડિલિવરી માટે ઓર્ડર કરો.') }}</p>
+  </section>
+
+  <section class="store-search-card">
+    <form class="store-search" (ngSubmit)="search()">
+      <label class="sr-only" for="store-search">{{ text('Search products', 'उत्पाद खोजें', 'ઉત્પાદનો શોધો') }}</label>
+      <input id="store-search" name="query" [(ngModel)]="query"
+        [placeholder]="text('Search chocolate, paneer 500g, family packs...', 'चॉकलेट, पनीर 500g, फैमिली पैक खोजें...', 'ચોકલેટ, પનીર 500g, ફેમિલી પેક શોધો...')">
+      <label class="store-budget">
+        <span>{{ text('Max ₹', 'अधिकतम ₹', 'મહત્તમ ₹') }}</span>
+        <input type="number" min="0" name="budget" [(ngModel)]="maxPrice" (change)="search()">
+      </label>
+      <button class="store-search-button" type="submit">{{ text('Search', 'खोजें', 'શોધો') }}</button>
+    </form>
+    <div class="store-ai">
+      <input name="assistantText" [(ngModel)]="assistantText"
+        [placeholder]="text('Ask in English, हिन्दी or ગુજરાતી...', 'हिंदी में लिखें या बोलें...', 'ગુજરાતીમાં લખો અથવા બોલો...')"
+        (keyup.enter)="askAssistant()">
+      <button type="button" class="store-mic" (click)="startVoiceSearch()" [attr.aria-label]="text('Voice search', 'आवाज़ से खोजें', 'વૉઇસ શોધ')">🎙</button>
+      <button type="button" class="store-ai-button" (click)="askAssistant()" [disabled]="loading">
+        {{ text('Ask AI', 'AI से पूछें', 'AI ને પૂછો') }}
+      </button>
+    </div>
+    <p *ngIf="assistant" class="store-assistant-reply">{{ assistant.reply }}</p>
+  </section>
+
+  <p *ngIf="error" class="store-error" role="alert">{{ error }}</p>
+  <p *ngIf="orderMessage" class="store-success" role="status">{{ orderMessage }}</p>
+
+  <div class="store-layout">
+    <section class="store-products">
+      <div class="store-section-heading">
+        <div><span class="store-eyebrow">{{ text('SHOP ONLINE', 'ऑनलाइन खरीदें', 'ઓનલાઈન ખરીદો') }}</span>
+          <h2>{{ text('Available right now', 'अभी उपलब्ध', 'હમણાં ઉપલબ્ધ') }}</h2></div>
+        <span>{{ products.length }} {{ text('products', 'उत्पाद', 'ઉત્પાદનો') }}</span>
+      </div>
+      <div *ngIf="loading && !products.length" class="store-state">{{ text('Loading live stock…', 'लाइव स्टॉक लोड हो रहा है…', 'લાઈવ સ્ટોક લોડ થઈ રહ્યો છે…') }}</div>
+      <div *ngIf="!loading && !products.length" class="store-state">{{ text('No matching items in stock.', 'मिलते-जुलते उत्पाद स्टॉक में नहीं हैं।', 'મેળ ખાતી વસ્તુઓ સ્ટોકમાં નથી.') }}</div>
+      <div class="store-product-grid">
+        <article class="store-product-card" *ngFor="let product of products">
+          <div class="store-product-art"><span>🧊</span><small>{{ product.category }}</small></div>
+          <h3>{{ product.name }}</h3>
+          <p class="store-variant">{{ product.variant || product.packSize || product.coldStorage }}</p>
+          <div class="store-product-bottom">
+            <div><strong>₹{{ product.sellingPrice.toFixed(2) }}</strong><small>{{ product.currentStock }} {{ text('in stock', 'स्टॉक में', 'સ્ટોકમાં') }}</small></div>
+            <button type="button" (click)="addProduct(product)" [disabled]="product.currentStock < 1">+</button>
+          </div>
+        </article>
+      </div>
+      <div class="store-ai-results" *ngIf="assistant?.products?.length">
+        <h3>{{ text('AI matches', 'AI सुझाव', 'AI સૂચનો') }}</h3>
+        <button *ngFor="let product of assistant?.products" type="button" (click)="addAssistantProduct(product)">
+          {{ product.name }} · ₹{{ product.price }} <span>{{ product.inStock }} available</span>
+        </button>
+      </div>
+    </section>
+
+    <aside class="store-cart">
+      <div class="store-section-heading"><div><span class="store-eyebrow">{{ text('YOUR ORDER', 'आपका ऑर्डर', 'તમારો ઓર્ડર') }}</span><h2>{{ text('Cart', 'कार्ट', 'કાર્ટ') }}</h2></div><b>{{ itemCount }}</b></div>
+      <p *ngIf="!cart.length" class="store-state">{{ text('Add a few favourites to get started.', 'शुरू करने के लिए उत्पाद जोड़ें।', 'શરૂ કરવા માટે વસ્તુઓ ઉમેરો.') }}</p>
+      <div class="store-cart-line" *ngFor="let line of cart">
+        <div><strong>{{ line.product.name }}</strong><small>₹{{ line.product.sellingPrice.toFixed(2) }} each</small></div>
+        <input type="number" min="1" [max]="line.product.currentStock" [value]="line.quantity"
+          (change)="changeQuantity(line, +$any($event.target).value)" [attr.aria-label]="'Quantity for ' + line.product.name">
+      </div>
+      <div class="store-cart-total"><span>{{ text('Total', 'कुल', 'કુલ') }}</span><strong>₹{{ cartTotal.toFixed(2) }}</strong></div>
+      <form class="store-checkout" (ngSubmit)="placeOrder()" *ngIf="cart.length">
+        <label>{{ text('Your name', 'आपका नाम', 'તમારું નામ') }}<input required maxlength="100" name="customerName" [(ngModel)]="customerName"></label>
+        <label>{{ text('Mobile number', 'मोबाइल नंबर', 'મોબાઈલ નંબર') }}<input required type="tel" name="customerPhone" [(ngModel)]="customerPhone" placeholder="+91"></label>
+        <label>{{ text('Receive order', 'ऑर्डर प्राप्त करें', 'ઓર્ડર મેળવો') }}
+          <select name="fulfilment" [(ngModel)]="fulfilment">
+            <option value="pickup">{{ text('Pickup at parlour', 'पार्लर से पिकअप', 'પાર્લર પરથી પિકઅપ') }}</option>
+            <option value="delivery">{{ text('Home delivery', 'होम डिलीवरी', 'હોમ ડિલિવરી') }}</option>
+          </select>
+        </label>
+        <label *ngIf="fulfilment === 'delivery'">{{ text('Delivery address', 'डिलीवरी पता', 'ડિલિવરી સરનામું') }}
+          <textarea required maxlength="500" name="deliveryAddress" [(ngModel)]="deliveryAddress"></textarea>
+        </label>
+        <p class="store-payment-note">{{ text('Pay when you collect or receive your order. Online payment is not enabled.', 'ऑर्डर लेने या मिलने पर भुगतान करें। ऑनलाइन भुगतान उपलब्ध नहीं है।', 'ઓર્ડર લેતી વખતે અથવા મળતી વખતે ચૂકવો. ઓનલાઈન ચુકવણી ઉપલબ્ધ નથી.') }}</p>
+        <label class="store-optin">
+          <input type="checkbox" name="marketingOptIn" [(ngModel)]="marketingOptIn">
+          <span>{{ text('Send me occasional stock and offer updates on WhatsApp.', 'मुझे WhatsApp पर स्टॉक और ऑफ़र अपडेट भेजें।', 'મને WhatsApp પર સ્ટોક અને ઑફર અપડેટ મોકલો.') }}</span>
+        </label>
+        <button class="store-place-order" type="submit" [disabled]="ordering">
+          {{ ordering ? text('Placing order…', 'ऑर्डर भेजा जा रहा है…', 'ઓર્ડર મોકલાઈ રહ્યો છે…') : text('Place order', 'ऑर्डर करें', 'ઓર્ડર આપો') }}
+        </button>
+      </form>
+    </aside>
+  </div>
+  <footer class="store-footer">Amul Parlour · Live inventory · Secure order reservation</footer>
+</main>

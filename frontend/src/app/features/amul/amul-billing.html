@@ -112,6 +112,14 @@
         </tbody>
       </table>
     </div>
+    <div class="amul-ai-addons" *ngIf="addOnSuggestions.length">
+      <strong>Smart add-ons for this bill</strong>
+      <button *ngFor="let suggestion of addOnSuggestions" type="button" class="amul-ai-addon"
+        (click)="addSuggestedProduct(suggestion.id)" [disabled]="submitting">
+        <span>{{ suggestion.name }}<small>{{ suggestion.category }}</small></span>
+        <b>₹{{ suggestion.price.toFixed(2) }} · Add</b>
+      </button>
+    </div>
 
     <label class="amul-field amul-discount-field">
       <span>Discount <small>Optional</small></span>

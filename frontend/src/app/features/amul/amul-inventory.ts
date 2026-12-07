@@ -20,7 +20,9 @@ export class AmulInventory implements OnInit {
   readonly form = this.fb.group({
     productId: this.fb.nonNullable.control('', Validators.required),
     quantity: this.fb.nonNullable.control(1, [Validators.required, Validators.min(1)]),
-    purchasePrice: this.fb.control<number | null>(null, Validators.min(0.01))
+    purchasePrice: this.fb.control<number | null>(null, Validators.min(0.01)),
+    expiryDate: this.fb.nonNullable.control(''),
+    batchNumber: this.fb.nonNullable.control('', Validators.maxLength(80))
   });
   readonly adjustmentForm = this.fb.group({
     productId: this.fb.nonNullable.control('', Validators.required),
@@ -146,12 +148,20 @@ export class AmulInventory implements OnInit {
     this.amulService.createPurchase({
       productId: value.productId,
       quantity: Number(value.quantity),
-      ...(value.purchasePrice ? { purchasePrice: Number(value.purchasePrice) } : {})
+      ...(value.purchasePrice ? { purchasePrice: Number(value.purchasePrice) } : {}),
+      ...(value.expiryDate ? { expiryDate: value.expiryDate } : {}),
+      ...(value.batchNumber.trim() ? { batchNumber: value.batchNumber.trim() } : {})
     }).subscribe({
       next: movement => {
         this.saving = false;
         this.snackBar.open(`${movement.quantity} units received for ${movement.productName}`, 'Close', { duration: 3500 });
-        this.form.reset({ productId: value.productId, quantity: 1, purchasePrice: value.purchasePrice });
+        this.form.reset({
+          productId: value.productId,
+          quantity: 1,
+          purchasePrice: value.purchasePrice,
+          expiryDate: '',
+          batchNumber: ''
+        });
         this.loadInventory();
         this.cdr.markForCheck();
       },

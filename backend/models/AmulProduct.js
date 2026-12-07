@@ -27,6 +27,17 @@ const productSchema = new mongoose.Schema({
   currentStock: { type: Number, required: true, min: 0, default: 0 },
   minStock: { type: Number, required: true, min: 0, default: 0 },
   expiryDate: { type: Date, default: null },
+  variant: { type: String, trim: true, maxlength: 60, default: '' },
+  packSize: { type: String, trim: true, maxlength: 40, default: '' },
+  tags: { type: [String], default: [] },
+  coldStorage: { type: String, enum: ['ambient', 'chiller', 'freezer'], default: 'ambient' },
+  storageLitres: { type: Number, min: 0, default: 0 },
+  leadTimeDays: { type: Number, min: 0, max: 90, default: 2 },
+  seasonalFactors: {
+    summer: { type: Number, min: 0.5, max: 3, default: 1 },
+    monsoon: { type: Number, min: 0.5, max: 3, default: 1 },
+    winter: { type: Number, min: 0.5, max: 3, default: 1 }
+  },
   category: { type: String, required: true, enum: categories },
   isActive: { type: Boolean, default: true },
   createdAt: { type: Date, default: Date.now }

@@ -6,6 +6,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AmulCartLine, AmulPaymentMethod, AmulProduct, AmulSale, AmulService } from '../../core/services/amul';
 import { AuthService } from '../../core/services/auth';
 import { OfflineSyncService } from '../../core/services/offline-sync';
+import { AmulRetailAiService } from '../../core/services/amul-retail-ai';
 
 @Component({
   selector: 'app-amul-billing',
@@ -23,6 +24,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
   });
   products: AmulProduct[] = [];
   cart: AmulCartLine[] = [];
+  addOnSuggestions: Array<{ id: string; name: string; category: string; price: number; currentStock: number }> = [];
   readonly paymentMethods: AmulPaymentMethod[] = ['cash', 'upi', 'card'];
   paymentMethod: AmulPaymentMethod = 'cash';
   lastSale: AmulSale | null = null;
@@ -36,6 +38,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
     private amulService: AmulService,
     public authService: AuthService,
     public offlineSync: OfflineSyncService,
+    private retailAi: AmulRetailAiService,
     private snackBar: MatSnackBar,
     private cdr: ChangeDetectorRef
   ) {}
@@ -117,6 +120,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
     }
     if (line) line.quantity = requestedQuantity;
     else this.cart.push({ product, quantity: 1 });
+    this.refreshAddOnSuggestions();
     this.cdr.markForCheck();
     this.focusScanner();
     return true;
@@ -140,6 +144,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
       );
     }
     line.quantity = quantity;
+    this.refreshAddOnSuggestions();
     this.cdr.markForCheck();
     this.focusScanner();
   }
@@ -147,6 +152,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
   removeLine(productId: string): void {
     if (this.submitting) return;
     this.cart = this.cart.filter(line => line.product._id !== productId);
+    this.refreshAddOnSuggestions();
     this.focusScanner();
   }
 
@@ -154,6 +160,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
     if (this.submitting) return;
     if (this.cart.length && !window.confirm('Clear all items from the current bill?')) return;
     this.cart = [];
+    this.refreshAddOnSuggestions();
     this.focusScanner();
   }
 
@@ -197,6 +204,7 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
         this.submitting = false;
         this.lastSale = sale;
         this.cart = [];
+        this.refreshAddOnSuggestions();
         this.discountControl.setValue(0);
         const queued = sale.syncState && sale.syncState !== 'synced';
         this.scanMessage = queued
@@ -239,6 +247,28 @@ export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {
       error: error => {
         this.loading = false;
         this.snackBar.open(error.error?.message || 'Could not load Amul products', 'Close', { duration: 4500 });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  addSuggestedProduct(id: string): void {
+    const product = this.products.find(item => item._id === id);
+    if (product) this.addProduct(product);
+  }
+
+  private refreshAddOnSuggestions(): void {
+    if (!this.cart.length) {
+      this.addOnSuggestions = [];
+      return;
+    }
+    this.retailAi.getRecommendations(this.cart.map(line => line.product._id)).subscribe({
+      next: result => {
+        this.addOnSuggestions = result.suggestions;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.addOnSuggestions = [];
         this.cdr.markForCheck();
       }
     });

@@ -204,6 +204,14 @@
             Purchase price per unit (₹) <small>Optional · blank keeps the current purchase price</small>
             <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" placeholder="Use current price">
           </label>
+          <label class="amul-field" *ngIf="canManageAmul">
+            Batch expiry date
+            <input type="date" formControlName="expiryDate">
+          </label>
+          <label class="amul-field" *ngIf="canManageAmul">
+            Batch number
+            <input formControlName="batchNumber" maxlength="80">
+          </label>
         </div>
         <div *ngIf="formError" class="amul-error">{{ formError }}</div>
         <div class="amul-form-actions">
@@ -240,6 +248,14 @@
           <label class="amul-field">
             Purchase price per unit (₹) <small>Optional · blank keeps the current purchase price</small>
             <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" placeholder="Use current price">
+          </label>
+          <label class="amul-field" *ngIf="canManageAmul">
+            Batch expiry date
+            <input type="date" formControlName="expiryDate">
+          </label>
+          <label class="amul-field" *ngIf="canManageAmul">
+            Batch number
+            <input formControlName="batchNumber" maxlength="80">
           </label>
         </div>
         <div *ngIf="formError" class="amul-error">{{ formError }}</div>
@@ -278,6 +294,36 @@
         <label class="amul-field">
           Minimum stock alert
           <input type="number" formControlName="minStock" min="0" step="1" placeholder="e.g. 10">
+        </label>
+        <label class="amul-field">
+          Flavour / variant
+          <input formControlName="variant" maxlength="60" placeholder="Chocolate, mango, salted">
+        </label>
+        <label class="amul-field">
+          Pack size
+          <input formControlName="packSize" maxlength="40" placeholder="500 g, 1 L, Family Pack">
+        </label>
+        <label class="amul-field">
+          Cold storage
+          <select formControlName="coldStorage">
+            <option value="ambient">Ambient</option><option value="chiller">Chiller</option><option value="freezer">Freezer</option>
+          </select>
+        </label>
+        <label class="amul-field">
+          Space per unit (litres)
+          <input type="number" formControlName="storageLitres" min="0" step="0.01">
+        </label>
+        <label class="amul-field">
+          Supplier lead time (days)
+          <input type="number" formControlName="leadTimeDays" min="0" max="90" step="1">
+        </label>
+        <label class="amul-field">
+          Opening batch expiry · optional
+          <input type="date" formControlName="expiryDate">
+        </label>
+        <label class="amul-field" *ngIf="!editingId">
+          Opening batch number
+          <input formControlName="batchNumber" maxlength="80">
         </label>
       </div>
       <div *ngIf="formError" class="amul-error">{{ formError }}</div>
