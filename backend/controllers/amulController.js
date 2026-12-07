@@ -866,6 +866,7 @@ exports.getTodaySales = async (req, res) => {
     const filter = { createdAt: { $gte: bounds.from, $lt: bounds.to } };
     if (req.user.role === 'seller') filter.createdBy = req.user.id;
     const query = AmulSale.find(filter).sort({ createdAt: -1, _id: -1 });
+    const amountCents = { $round: [{ $multiply: ['$totalAmount', 100] }, 0] };
     const [sales, total, aggregate] = await Promise.all([
       pagination ? query.skip(pagination.skip).limit(pagination.limit).lean() : query.lean(),
       pagination ? AmulSale.countDocuments(filter) : Promise.resolve(undefined),
@@ -874,7 +875,9 @@ exports.getTodaySales = async (req, res) => {
             { $match: filter },
             { $group: {
               _id: null,
-              totalCents: { $sum: { $round: [{ $multiply: ['$totalAmount', 100] }, 0] } },
+              totalCents: { $sum: amountCents },
+              cashCents: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, amountCents, 0] } },
+              onlineCents: { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'card']] }, amountCents, 0] } },
               discountCents: { $sum: { $round: [{ $multiply: ['$discountAmount', 100] }, 0] } },
               productsSold: { $sum: { $sum: '$items.quantity' } }
             } }
@@ -885,13 +888,19 @@ exports.getTodaySales = async (req, res) => {
       totals.totalCents += Math.round(sale.totalAmount * 100);
       totals.discountCents += Math.round(sale.discountAmount * 100);
       totals.productsSold += sale.items.reduce((quantity, item) => quantity + item.quantity, 0);
+      if (sale.paymentMethod === 'cash') totals.cashCents += Math.round(sale.totalAmount * 100);
+      if (sale.paymentMethod === 'upi' || sale.paymentMethod === 'card') {
+        totals.onlineCents += Math.round(sale.totalAmount * 100);
+      }
       return totals;
-    }, { totalCents: 0, discountCents: 0, productsSold: 0 });
+    }, { totalCents: 0, cashCents: 0, onlineCents: 0, discountCents: 0, productsSold: 0 });
     const overall = aggregate?.[0] || summary;
     const isoDate = date => new Date(date.getTime() + IST_OFFSET).toISOString().slice(0, 10);
     const response = {
       date: isoDate(bounds.from),
       totalSales: overall.totalCents / 100,
+      cashSales: overall.cashCents / 100,
+      onlineSales: overall.onlineCents / 100,
       totalBills: total ?? sales.length,
       productsSold: overall.productsSold,
       totalDiscount: overall.discountCents / 100,

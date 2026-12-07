@@ -122,6 +122,8 @@ export interface AmulSalesSummary {
 export interface AmulTodaySummary {
   date: string;
   totalSales: number;
+  cashSales: number;
+  onlineSales: number;
   totalBills: number;
   productsSold: number;
   totalDiscount: number;
@@ -131,6 +133,8 @@ export interface AmulTodaySummary {
 export interface AmulTodaySalesPage extends PaginatedResponse<AmulSale> {
   date: string;
   totalSales: number;
+  cashSales: number;
+  onlineSales: number;
   totalBills: number;
   productsSold: number;
   totalDiscount: number;
@@ -409,6 +413,14 @@ export class AmulService {
         ...summary,
         sales,
         totalSales: sales.reduce((total, sale) => total + sale.totalAmount, 0),
+        cashSales: sales.reduce(
+          (total, sale) => total + (sale.paymentMethod === 'cash' ? sale.totalAmount : 0),
+          0
+        ),
+        onlineSales: sales.reduce(
+          (total, sale) => total + (sale.paymentMethod === 'upi' || sale.paymentMethod === 'card' ? sale.totalAmount : 0),
+          0
+        ),
         totalBills: sales.length,
         productsSold: sales.reduce(
           (total, sale) => total + sale.items.reduce((quantity, item) => quantity + item.quantity, 0),
@@ -453,15 +465,55 @@ export class AmulService {
   getTodaySalesPage(params: PaginationParams): Observable<AmulTodaySalesPage> {
     return this.http.get<AmulTodaySummary & { pagination: PaginatedResponse<AmulSale> }>(`${this.API}/sales/today`, {
       params: { page: params.page, limit: params.limit }
-    }).pipe(map(({ pagination, ...summary }) => ({
-      ...summary,
-      items: pagination.items,
-      total: pagination.total,
-      page: pagination.page,
-      limit: pagination.limit,
-      totalPages: pagination.totalPages,
-      sales: pagination.items
-    })));
+    }).pipe(
+      map(({ pagination, ...summary }) => ({
+        ...summary,
+        items: pagination.items,
+        total: pagination.total,
+        page: pagination.page,
+        limit: pagination.limit,
+        totalPages: pagination.totalPages,
+        sales: pagination.items
+      })),
+      switchMap(summary => from(this.offlineSync.localRecords<AmulSale>('amul-sale')).pipe(
+        map(localSales => {
+          const remoteIds = new Set(summary.sales.map(sale => sale.clientOperationId).filter(Boolean));
+          const localToday = localSales.filter(sale =>
+            sale.syncState !== 'synced' &&
+            new Date(sale.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === summary.date &&
+            (!sale.clientOperationId || !remoteIds.has(sale.clientOperationId))
+          );
+          const localTotals = localToday.reduce((totals, sale) => {
+            totals.totalSales += sale.totalAmount;
+            totals.totalDiscount += sale.discountAmount;
+            totals.totalBills += 1;
+            totals.productsSold += sale.items.reduce((quantity, item) => quantity + item.quantity, 0);
+            if (sale.paymentMethod === 'cash') totals.cashSales += sale.totalAmount;
+            if (sale.paymentMethod === 'upi' || sale.paymentMethod === 'card') totals.onlineSales += sale.totalAmount;
+            return totals;
+          }, { totalSales: 0, cashSales: 0, onlineSales: 0, totalDiscount: 0, totalBills: 0, productsSold: 0 });
+          const sales = params.page === 1
+            ? [...summary.sales, ...localToday].sort((a, b) =>
+                new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+              ).slice(0, params.limit)
+            : summary.sales;
+          const total = summary.total + localToday.length;
+          return {
+            ...summary,
+            totalSales: summary.totalSales + localTotals.totalSales,
+            cashSales: summary.cashSales + localTotals.cashSales,
+            onlineSales: summary.onlineSales + localTotals.onlineSales,
+            totalDiscount: summary.totalDiscount + localTotals.totalDiscount,
+            totalBills: summary.totalBills + localTotals.totalBills,
+            productsSold: summary.productsSold + localTotals.productsSold,
+            items: sales,
+            sales,
+            total,
+            totalPages: Math.ceil(total / params.limit)
+          };
+        })
+      ))
+    );
   }
 
   getSales(from: string, to: string): Observable<AmulSale[]> {
@@ -510,6 +562,8 @@ export class AmulService {
     return {
       date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
       totalSales: 0,
+      cashSales: 0,
+      onlineSales: 0,
       totalBills: 0,
       productsSold: 0,
       totalDiscount: 0,
@@ -530,6 +584,11 @@ export class AmulService {
       ...summary,
       sales,
       totalSales: sales.reduce((total, sale) => total + sale.totalAmount, 0),
+      cashSales: sales.reduce((total, sale) => total + (sale.paymentMethod === 'cash' ? sale.totalAmount : 0), 0),
+      onlineSales: sales.reduce(
+        (total, sale) => total + (sale.paymentMethod === 'upi' || sale.paymentMethod === 'card' ? sale.totalAmount : 0),
+        0
+      ),
       totalBills: sales.length,
       totalDiscount: sales.reduce((total, sale) => total + sale.discountAmount, 0),
       productsSold: sales.reduce(

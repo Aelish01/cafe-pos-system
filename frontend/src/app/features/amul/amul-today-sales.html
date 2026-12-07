@@ -20,6 +20,16 @@
       <p class="hint">Net sales after discounts</p>
     </article>
     <article class="amul-card amul-stat">
+      <p class="label">Cash payments</p>
+      <p class="value">₹{{ summary.cashSales.toFixed(2) }}</p>
+      <p class="hint">Total collected as cash today</p>
+    </article>
+    <article class="amul-card amul-stat">
+      <p class="label">Online payments</p>
+      <p class="value">₹{{ summary.onlineSales.toFixed(2) }}</p>
+      <p class="hint">UPI + card payments today</p>
+    </article>
+    <article class="amul-card amul-stat">
       <p class="label">Discount given</p>
       <p class="value">₹{{ totalDiscount.toFixed(2) }}</p>
       <p class="hint">Total discounts across today's bills</p>
