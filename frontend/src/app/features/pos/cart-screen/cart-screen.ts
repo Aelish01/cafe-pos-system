@@ -10,6 +10,7 @@ import { AuthService } from '../../../core/services/auth';
 import { Bill, BillService, PaymentMethod } from '../../../core/services/bill';
 import { CartService } from '../../../core/services/cart';
 import { SyncStatus } from '../../../shared/sync-status/sync-status';
+import { TranslatePipe } from '../../../core/services/language';
 
 @Component({
   selector: 'app-cart-screen',
@@ -22,7 +23,8 @@ import { SyncStatus } from '../../../shared/sync-status/sync-status';
     FormsModule,
     MatSnackBarModule,
     MatToolbarModule,
-    SyncStatus
+    SyncStatus,
+    TranslatePipe
   ],
   templateUrl: './cart-screen.html',
   styleUrl: './cart-screen.scss'

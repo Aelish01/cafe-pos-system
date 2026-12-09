@@ -13,6 +13,7 @@ import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { Subscription } from 'rxjs';
 import { BillService } from '../../../core/services/bill';
 import { AuthService } from '../../../core/services/auth';
+import { TranslatePipe } from '../../../core/services/language';
 
 @Component({
   selector: 'app-dashboard',
@@ -27,7 +28,8 @@ import { AuthService } from '../../../core/services/auth';
     MatIconModule,
     MatButtonModule,
     MatDividerModule,
-    RouterModule
+    RouterModule,
+    TranslatePipe
   ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss'

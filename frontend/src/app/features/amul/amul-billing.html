@@ -2,14 +2,14 @@
   <div class="amul-billing-identity">
     <!-- <span class="amul-billing-hero-icon material-icons" aria-hidden="true">storefront</span> -->
     <div>
-      <span class="amul-eyebrow">Happiness Garden · POINT OF SALE</span>
-      <h1>Quick Billing</h1>
-      <p>Scan a product or find it below to add it to the bill.</p>
+      <span class="amul-eyebrow">{{ 'Happiness Garden · POINT OF SALE' | translate }}</span>
+      <h1>{{ 'Quick Billing' | translate }}</h1>
+      <p>{{ 'Scan a product or find it below to add it to the bill.' | translate }}</p>
     </div>
   </div>
   <span class="amul-scanner-status">
     <span class="amul-status-dot"></span>
-    Scanner ready
+    {{ 'Scanner ready' | translate }}
   </span>
 </section>
 
@@ -17,18 +17,18 @@
   <section class="amul-panel amul-catalog-panel">
     <div class="amul-section-heading">
       <div>
-        <h2>Products</h2>
-        <p>Scan a barcode or search your catalogue</p>
+        <h2>{{ 'Products' | translate }}</h2>
+        <p>{{ 'Scan a barcode or search your catalogue' | translate }}</p>
       </div>
-      <span class="amul-badge">{{ filteredProducts.length }} available</span>
+      <span class="amul-badge">{{ filteredProducts.length }} {{ 'available' | translate }}</span>
     </div>
 
-    <label class="amul-scanner-label" for="amul-barcode-input">Barcode scanner</label>
+    <label class="amul-scanner-label" for="amul-barcode-input">{{ 'Barcode scanner' | translate }}</label>
     <div class="amul-scanner">
       <!-- <span class="scanner-icon material-icons" aria-hidden="true">qr_code_scanner</span> -->
       <input #barcodeInput [formControl]="barcodeControl" (keydown.enter)="scanBarcode($event)"
-        id="amul-barcode-input" aria-label="Scan product barcode"
-        placeholder="Click here, then scan a product barcode"
+        id="amul-barcode-input" [attr.aria-label]="'Scan product barcode' | translate"
+        [placeholder]="'Click here, then scan a product barcode' | translate"
         autocomplete="off" autocapitalize="off" spellcheck="false" [disabled]="submitting">
       <span class="amul-scanner-key">ENTER</span>
     </div>
@@ -37,38 +37,38 @@
     </div>
 
     <label class="amul-search-field">
-      <input [formControl]="searchControl" aria-label="Search products"
-        placeholder="Search by product name or barcode..." (blur)="refocusScanner()" [disabled]="submitting">
+      <input [formControl]="searchControl" [attr.aria-label]="'Search products' | translate"
+        [placeholder]="'Search by product name or barcode...' | translate" (blur)="refocusScanner()" [disabled]="submitting">
       <span class="amul-search-shortcut">NAME / EAN</span>
     </label>
 
     <div *ngIf="loading" class="amul-empty amul-catalog-state">
-      <strong>Loading products</strong>
-      <span>Getting the latest catalogue and stock.</span>
+      <strong>{{ 'Loading products' | translate }}</strong>
+      <span>{{ 'Getting the latest catalogue and stock.' | translate }}</span>
     </div>
     <div *ngIf="!loading && filteredProducts.length === 0" class="amul-empty amul-catalog-state">
-      <strong>{{ searchControl.value ? 'No matching products' : products.length ? 'No products in stock' : 'No products registered' }}</strong>
-      <span>{{ searchControl.value ? 'Try another product name or barcode.' : products.length ? 'Receive stock in Inventory to make products available for billing.' : 'Register products and receive stock before starting a bill.' }}</span>
+      <strong>{{ (searchControl.value ? 'No matching products' : products.length ? 'No products in stock' : 'No products registered') | translate }}</strong>
+      <span>{{ (searchControl.value ? 'Try another product name or barcode.' : products.length ? 'Receive stock in Inventory to make products available for billing.' : 'Register products and receive stock before starting a bill.') | translate }}</span>
       <a *ngIf="authService.canManageAmul() && !searchControl.value && products.length === 0"
-        class="amul-button" routerLink="/amul/products">Add your first product</a>
+        class="amul-button" routerLink="/amul/products">{{ 'Add your first product' | translate }}</a>
       <a *ngIf="authService.canManageAmul() && !searchControl.value && products.length > 0"
-        class="amul-button secondary" routerLink="/amul/inventory">Receive stock</a>
+        class="amul-button secondary" routerLink="/amul/inventory">{{ 'Receive stock' | translate }}</a>
     </div>
     <div class="amul-products-list" *ngIf="!loading && filteredProducts.length">
       <article class="amul-card amul-product-card" *ngFor="let product of filteredProducts">
         <div class="amul-product-card-heading">
-          <span class="amul-badge amul-stock-badge">{{ product.currentStock }} in stock</span>
+          <span class="amul-badge amul-stock-badge">{{ product.currentStock }} {{ 'in stock' | translate }}</span>
         </div>
         <div class="amul-product-card-details">
           <h3>{{ product.name }}</h3>
-          <div class="barcode">{{ product.barcode }} <span>·</span> {{ product.category }}</div>
+          <!-- <div class="barcode">{{ product.barcode }} <span>·</span> {{ product.category }}</div> -->
         </div>
         <div class="amul-product-card-footer">
           <strong class="amul-product-price">₹{{ product.sellingPrice.toFixed(2) }}</strong>
           <button type="button" class="amul-button amul-add-product"
             (click)="addProduct(product)" [disabled]="submitting || (offlineSync.isOnline && product.currentStock < 1)">
             <span class="material-icons" aria-hidden="true">add</span>
-            Add
+            {{ 'Add' | translate }}
           </button>
         </div>
       </article>
@@ -78,63 +78,63 @@
   <section class="amul-panel amul-checkout-panel">
     <div class="amul-section-heading amul-cart-heading">
       <div>
-        <h2>Current bill</h2>
-        <p>{{ totalItems }} item{{ totalItems === 1 ? '' : 's' }} in this order</p>
+        <h2>{{ 'Current bill' | translate }}</h2>
+        <p>{{ totalItems }} {{ 'items in this order' | translate }}</p>
       </div>
       <button *ngIf="cart.length" type="button" class="amul-button secondary amul-clear-cart"
         (click)="clearCart()" [disabled]="submitting">
         <span class="material-icons" aria-hidden="true">delete_outline</span>
-        Clear
+        {{ 'Clear' | translate }}
       </button>
     </div>
 
     <div *ngIf="cart.length === 0" class="amul-empty amul-cart-empty">
       <!-- <span class="amul-cart-empty-icon material-icons" aria-hidden="true">shopping_basket</span> -->
-      <strong>Your bill is empty</strong>
-      <span>Scan a product or choose one from the catalogue.</span>
+      <strong>{{ 'Your bill is empty' | translate }}</strong>
+      <span>{{ 'Scan a product or choose one from the catalogue.' | translate }}</span>
     </div>
     <div class="amul-table-wrap" *ngIf="cart.length">
       <table class="amul-table">
-        <thead><tr><th>Product</th><th>Qty</th><th class="right">Amount</th><th></th></tr></thead>
+        <thead><tr><th>{{ 'Product' | translate }}</th><th>{{ 'Qty' | translate }}</th><th class="right">{{ 'Amount' | translate }}</th><th></th></tr></thead>
         <tbody>
           <tr *ngFor="let line of cart">
             <td>
               <strong>{{ line.product.name }}</strong>
-              <div class="amul-muted">{{ line.product.barcode }} · ₹{{ line.product.sellingPrice.toFixed(2) }}</div>
+              <!-- <div class="amul-muted">{{ line.product.barcode }} · ₹{{ line.product.sellingPrice.toFixed(2) }}</div> -->
             </td>
             <td>
               <input type="number" min="1" [max]="offlineSync.isOnline ? line.product.currentStock : null" [value]="line.quantity"
-                [attr.aria-label]="'Quantity for ' + line.product.name" (change)="changeQuantity(line, $event)" [disabled]="submitting">
+                [attr.aria-label]="('Quantity for ' + line.product.name) | translate" (change)="changeQuantity(line, $event)" [disabled]="submitting">
             </td>
             <td class="right">₹{{ (line.product.sellingPrice * line.quantity).toFixed(2) }}</td>
-            <td><button type="button" class="amul-button danger" (click)="removeLine(line.product._id)" aria-label="Remove item" [disabled]="submitting">×</button></td>
+            <td><button type="button" class="amul-button danger" (click)="removeLine(line.product._id)" [attr.aria-label]="'Remove item' | translate" [disabled]="submitting">×</button></td>
           </tr>
         </tbody>
       </table>
     </div>
 
     <label class="amul-field amul-discount-field">
-      <span>Discount <small>Optional</small></span>
+      <span>{{ 'Discount' | translate }} <small>{{ 'Optional' | translate }}</small></span>
       <div class="amul-currency-input">
         <span>₹</span>
         <input type="number" min="0" [max]="subtotal" step="0.01" [formControl]="discountControl"
-          placeholder="0.00" aria-label="Discount amount in rupees"
+          placeholder="0.00" [attr.aria-label]="'Discount amount in rupees' | translate"
           (blur)="refocusScanner()" [disabled]="submitting">
       </div>
     </label>
-    <div *ngIf="discountControl.hasError('min')" class="amul-error">Discount cannot be negative.</div>
-    <div *ngIf="discountControl.hasError('discountExceedsSubtotal')" class="amul-error">Discount cannot exceed subtotal.</div>
+    <div *ngIf="discountControl.hasError('min')" class="amul-error">{{ 'Discount cannot be negative.' | translate }}</div>
+    <div *ngIf="discountControl.hasError('discountExceedsSubtotal')" class="amul-error">{{ 'Discount cannot exceed subtotal.' | translate }}</div>
     <div class="amul-cart-total">
-      <span>Grand total</span>
+      <span>{{ 'Grand total' | translate }}</span>
       <strong>₹{{ total.toFixed(2) }}</strong>
     </div>
     <div class="amul-order-breakdown">
-      <span>Subtotal <strong>₹{{ subtotal.toFixed(2) }}</strong></span>
-      <span>Discount <strong>− ₹{{ discountAmount.toFixed(2) }}</strong></span>
+      <span>{{ 'Subtotal' | translate }} <strong>₹{{ subtotal.toFixed(2) }}</strong></span>
+      <span>{{ 'Discount' | translate }} <strong>− ₹{{ discountAmount.toFixed(2) }}</strong></span>
     </div>
 
-    <div class="amul-payment-heading">Payment method</div>
-    <div class="amul-payment-options" role="group" aria-label="Payment method">
+    <div class="amul-payment-heading">{{ 'Payment method' | translate }}</div>
+    <div class="amul-payment-options" role="group" [attr.aria-label]="'Payment method' | translate">
       <button *ngFor="let method of paymentMethods" type="button"
         class="amul-payment-option" [class.selected]="paymentMethod === method"
         (click)="selectPayment(method)" [disabled]="submitting">
@@ -147,13 +147,13 @@
     <button type="button" class="amul-button amul-checkout-button"
       [disabled]="cart.length === 0 || submitting || total <= 0" (click)="checkout()">
       <!-- <span class="material-icons" aria-hidden="true">{{ submitting ? 'hourglass_top' : 'receipt_long' }}</span> -->
-      {{ submitting ? 'Completing sale...' : 'Complete sale' }}
+      {{ (submitting ? 'Completing sale...' : 'Complete sale') | translate }}
       <strong *ngIf="!submitting">₹{{ total.toFixed(2) }}</strong>
     </button>
     <button type="button" class="amul-button secondary amul-print-button"
       (click)="printLastReceipt()" [disabled]="!lastSale || submitting">
       <span class="material-icons" aria-hidden="true">print</span>
-      Print last bill · {{ lastSale?.invoiceNumber || 'No completed bill' }}
+      {{ 'Print last bill' | translate }} · {{ lastSale?.invoiceNumber || ('No completed bill' | translate) }}
     </button>
   </section>
 </div>

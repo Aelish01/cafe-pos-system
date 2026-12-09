@@ -1,99 +1,99 @@
 <div class="amul-page-heading">
   <div>
-    <span class="amul-eyebrow">BUSINESS PERFORMANCE</span>
-    <h1>Sales Dashboard</h1>
-    <p>Sales performance, product movement, current stock and invoice history.</p>
+    <span class="amul-eyebrow">{{ 'BUSINESS PERFORMANCE' | translate }}</span>
+    <h1>{{ 'Sales Dashboard' | translate }}</h1>
+    <p>{{ 'Sales performance, product movement, current stock and invoice history.' | translate }}</p>
   </div>
-  <a class="amul-button secondary" routerLink="/amul/manager">Back to overview</a>
+  <a class="amul-button secondary" routerLink="/amul/manager">{{ 'Back to overview' | translate }}</a>
 </div>
 
-<div class="amul-period-tabs" role="group" aria-label="Report period">
-  <button type="button" [class.active]="period === 'daily'" (click)="selectPeriod('daily')">Today</button>
-  <button type="button" [class.active]="period === 'weekly'" (click)="selectPeriod('weekly')">This week</button>
-  <button type="button" [class.active]="period === 'monthly'" (click)="selectPeriod('monthly')">This month</button>
+<div class="amul-period-tabs" role="group" [attr.aria-label]="'Report period' | translate">
+  <button type="button" [class.active]="period === 'daily'" (click)="selectPeriod('daily')">{{ 'Today' | translate }}</button>
+  <button type="button" [class.active]="period === 'weekly'" (click)="selectPeriod('weekly')">{{ 'This week' | translate }}</button>
+  <button type="button" [class.active]="period === 'monthly'" (click)="selectPeriod('monthly')">{{ 'This month' | translate }}</button>
 </div>
 
 <section class="amul-panel amul-report-filters">
   <label class="amul-field">
-    From
+    {{ 'From' | translate }}
     <input type="date" [value]="fromDate" (change)="fromDate = $any($event.target).value">
   </label>
   <label class="amul-field">
-    To
+    {{ 'To' | translate }}
     <input type="date" [value]="toDate" (change)="toDate = $any($event.target).value">
   </label>
-  <button type="button" class="amul-button" (click)="applyDateRange()" [disabled]="salesLoading">Apply range</button>
+  <button type="button" class="amul-button" (click)="applyDateRange()" [disabled]="salesLoading">{{ 'Apply range' | translate }}</button>
   <button type="button" class="amul-button secondary" (click)="exportSales()"
     [disabled]="salesLoading || exporting || !totalInvoices">
-    {{ exporting ? 'Preparing CSV...' : 'Export sales CSV' }}
+    {{ (exporting ? 'Preparing CSV...' : 'Export sales CSV') | translate }}
   </button>
-  <span class="amul-muted" *ngIf="customRangeApplied">Showing {{ fromDate }} through {{ toDate }}</span>
+  <span class="amul-muted" *ngIf="customRangeApplied">{{ 'Showing' | translate }} {{ fromDate }} {{ 'through' | translate }} {{ toDate }}</span>
 </section>
 
 <div *ngIf="lowStockProducts.length" class="amul-alert" style="margin-bottom: 18px">
-  <strong>Low-stock alert:</strong>
+  <strong>{{ 'Low-stock alert:' | translate }}</strong>
   <span *ngFor="let product of lowStockProducts; let last = last">
-    {{ product.name }} ({{ product.currentStock }} left){{ last ? '' : ' · ' }}
+    {{ product.name }} ({{ product.currentStock }} {{ 'left' | translate }}){{ last ? '' : ' · ' }}
   </span>
 </div>
 
-<div *ngIf="loading" class="amul-empty">Loading {{ period }} report...</div>
+<div *ngIf="loading" class="amul-empty">{{ 'Loading report...' | translate }}</div>
 <ng-container *ngIf="report && !loading">
   <div class="amul-grid stats">
     <article class="amul-card amul-stat">
-      <p class="label">Total sales</p>
+      <p class="label">{{ 'Total sales' | translate }}</p>
       <p class="value">₹{{ displayedTotalSales.toFixed(2) }}</p>
       <p class="hint">{{ fromDate | date:'mediumDate' }} – {{ toDate | date:'mediumDate' }}</p>
     </article>
     <article class="amul-card amul-stat">
-      <p class="label">Bills</p>
+      <p class="label">{{ 'Bills' | translate }}</p>
       <p class="value">{{ displayedBills }}</p>
-      <p class="hint">Completed invoices</p>
+      <p class="hint">{{ 'Completed invoices' | translate }}</p>
     </article>
     <article class="amul-card amul-stat">
-      <p class="label">Products sold</p>
+      <p class="label">{{ 'Products sold' | translate }}</p>
       <p class="value">{{ displayedProductsSold }}</p>
-      <p class="hint">Total units</p>
+      <p class="hint">{{ 'Total units' | translate }}</p>
     </article>
     <article class="amul-card amul-stat">
-      <p class="label">Estimated gross profit</p>
+      <p class="label">{{ 'Estimated gross profit' | translate }}</p>
       <p class="value">₹{{ displayedGrossProfit.toFixed(2) }}</p>
-      <p class="hint">After discounts, before overhead</p>
+      <p class="hint">{{ 'After discounts, before overhead' | translate }}</p>
     </article>
   </div>
 
   <mat-tab-group class="amul-report-tabs" animationDuration="180ms">
-    <mat-tab label="Overview">
+    <mat-tab [label]="'Overview' | translate">
       <div class="amul-report-tab-content">
         <div class="amul-grid stats">
           <article class="amul-card amul-stat">
-            <p class="label">Cash sales</p>
+            <p class="label">{{ 'Cash sales' | translate }}</p>
             <p class="value">₹{{ displayedCashSales.toFixed(2) }}</p>
           </article>
           <article class="amul-card amul-stat">
-            <p class="label">UPI sales</p>
+            <p class="label">{{ 'UPI sales' | translate }}</p>
             <p class="value">₹{{ displayedUpiSales.toFixed(2) }}</p>
           </article>
           <article class="amul-card amul-stat">
-            <p class="label">Card sales</p>
+            <p class="label">{{ 'Card sales' | translate }}</p>
             <p class="value">₹{{ displayedCardSales.toFixed(2) }}</p>
           </article>
           <article class="amul-card amul-stat">
-            <p class="label">Low-stock products</p>
+            <p class="label">{{ 'Low-stock products' | translate }}</p>
             <p class="value">{{ lowStockProducts.length + outOfStockProducts.length }}</p>
-            <p class="hint">{{ outOfStockProducts.length }} out of stock · {{ lowStockProducts.length }} low</p>
+            <p class="hint">{{ outOfStockProducts.length }} {{ 'out of stock' | translate }} · {{ lowStockProducts.length }} {{ 'low' | translate }}</p>
           </article>
         </div>
         <section class="amul-panel">
-          <h2>Top-selling products</h2>
-          <div *ngIf="displayedTopProducts.length === 0" class="amul-empty">No sales recorded in this period yet.</div>
+          <h2>{{ 'Top-selling products' | translate }}</h2>
+          <div *ngIf="displayedTopProducts.length === 0" class="amul-empty">{{ 'No sales recorded in this period yet.' | translate }}</div>
           <div class="amul-table-wrap" *ngIf="displayedTopProducts.length">
             <table class="amul-table">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th>Units sold</th>
-                  <th class="right">Revenue</th>
+                  <th>{{ 'Product' | translate }}</th>
+                  <th>{{ 'Units sold' | translate }}</th>
+                  <th class="right">{{ 'Revenue' | translate }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -108,20 +108,20 @@
         </section>
       </div>
     </mat-tab>
-    <mat-tab label="Products & Stock">
+    <mat-tab [label]="'Products & Stock' | translate">
       <div class="amul-report-tab-content">
         <section class="amul-panel amul-report-stock-panel">
-          <h2>Product-wise sales and remaining stock</h2>
-          <div *ngIf="!totalProducts" class="amul-empty">No product stock records found.</div>
+          <h2>{{ 'Product-wise sales and remaining stock' | translate }}</h2>
+          <div *ngIf="!totalProducts" class="amul-empty">{{ 'No product stock records found.' | translate }}</div>
           <div class="amul-table-wrap" *ngIf="productStockRows.length">
             <table class="amul-table">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th>Barcode</th>
-                  <th>Units sold in range</th>
-                  <th>Remaining stock</th>
-                  <th>Stock status</th>
+                  <th>{{ 'Product' | translate }}</th>
+                  <th>{{ 'Barcode' | translate }}</th>
+                  <th>{{ 'Units sold in range' | translate }}</th>
+                  <th>{{ 'Remaining stock' | translate }}</th>
+                  <th>{{ 'Stock status' | translate }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -131,10 +131,10 @@
                   <td>{{ product.periodSold }}</td>
                   <td>{{ product.currentStock }}</td>
                   <td>
-                    <span class="amul-badge danger" *ngIf="product.currentStock === 0">Out of stock</span>
+                    <span class="amul-badge danger" *ngIf="product.currentStock === 0">{{ 'Out of stock' | translate }}</span>
                     <span class="amul-badge warning"
-                      *ngIf="product.currentStock > 0 && product.currentStock <= product.minStock">Low stock</span>
-                    <span class="amul-badge" *ngIf="product.currentStock > product.minStock">Available</span>
+                      *ngIf="product.currentStock > 0 && product.currentStock <= product.minStock">{{ 'Low stock' | translate }}</span>
+                    <span class="amul-badge" *ngIf="product.currentStock > product.minStock">{{ 'Available' | translate }}</span>
                   </td>
                 </tr>
               </tbody>
@@ -145,32 +145,32 @@
         </section>
       </div>
     </mat-tab>
-    <mat-tab label="Invoices">
+    <mat-tab [label]="'Invoices' | translate">
       <div class="amul-report-tab-content">
         <section class="amul-panel">
           <div class="amul-section-heading">
             <div>
-              <h2>Sales history</h2>
-              <p>Invoices for the selected date range.</p>
+              <h2>{{ 'Sales history' | translate }}</h2>
+              <p>{{ 'Invoices for the selected date range.' | translate }}</p>
             </div>
             <button type="button" class="amul-button secondary" (click)="exportSales()"
               [disabled]="salesLoading || exporting || !totalInvoices">
-              {{ exporting ? 'Preparing CSV...' : 'Export CSV' }}
+              {{ (exporting ? 'Preparing CSV...' : 'Export CSV') | translate }}
             </button>
           </div>
-          <div *ngIf="salesLoading" class="amul-empty">Loading invoices...</div>
-          <div *ngIf="!salesLoading && !totalInvoices" class="amul-empty">No invoices in this period.</div>
+          <div *ngIf="salesLoading" class="amul-empty">{{ 'Loading invoices...' | translate }}</div>
+          <div *ngIf="!salesLoading && !totalInvoices" class="amul-empty">{{ 'No invoices in this period.' | translate }}</div>
           <div class="amul-table-wrap" *ngIf="invoicePageSales.length">
             <table class="amul-table">
               <thead>
                 <tr>
-                  <th>Invoice</th>
-                  <th>Date</th>
-                  <th>Items</th>
-                  <th>Payment</th>
-                  <th>Status</th>
-                  <th>Total</th>
-                  <th class="right">Delete</th>
+                  <th>{{ 'Invoice' | translate }}</th>
+                  <th>{{ 'Date' | translate }}</th>
+                  <th>{{ 'Items' | translate }}</th>
+                  <th>{{ 'Payment' | translate }}</th>
+                  <th>{{ 'Status' | translate }}</th>
+                  <th>{{ 'Total' | translate }}</th>
+                  <th class="right">{{ 'Delete' | translate }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -181,25 +181,25 @@
                   </td>
                   <td>{{ sale.createdAt | date:'short' }}</td>
                   <td>{{ sale.items.length }}</td>
-                  <td>{{ sale.paymentMethod | uppercase }}</td>
-                  <td><span class="amul-badge">{{ sale.paymentStatus | titlecase }}</span></td>
+                  <td>{{ sale.paymentMethod | uppercase | translate }}</td>
+                  <td><span class="amul-badge">{{ sale.paymentStatus | titlecase | translate }}</span></td>
                   <td>₹{{ sale.totalAmount.toFixed(2) }}</td>
                   <td class="right">
                     <div *ngIf="canManageAmul" class="amul-invoice-action">
                       <button type="button" class="amul-button danger"
                         (click)="deleteBill(sale)" [disabled]="sale.syncState && sale.syncState !== 'synced'"
-                        [attr.aria-label]="sale.syncState && sale.syncState !== 'synced' ? 'Sync before delete' : 'Delete bill'">
+                        [attr.aria-label]="(sale.syncState && sale.syncState !== 'synced' ? 'Sync before delete' : 'Delete bill') | translate">
                         <span class="material-icons" aria-hidden="true">delete</span>
-                        {{ sale.syncState && sale.syncState !== 'synced' ? 'Sync before' : '' }}
+                        {{ sale.syncState && sale.syncState !== 'synced' ? ('Sync before' | translate) : '' }}
                       </button>
                     </div>
-                    <app-pagination-controls [page]="invoicePage" [pageSize]="invoicePageSize"
-                      [totalItems]="totalInvoices" (pageChange)="onInvoicePageChange($event)"></app-pagination-controls>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <app-pagination-controls *ngIf="invoicePageSales.length" [page]="invoicePage" [pageSize]="invoicePageSize"
+            [totalItems]="totalInvoices" (pageChange)="onInvoicePageChange($event)"></app-pagination-controls>
         </section>
       </div>
     </mat-tab>

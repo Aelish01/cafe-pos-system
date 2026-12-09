@@ -17,6 +17,7 @@ import { AmulInventory } from './features/amul/amul-inventory';
 import { AmulDashboard } from './features/amul/amul-dashboard';
 import { BarcodeTest } from './features/amul/barcode-test';
 import { AmulTodaySales } from './features/amul/amul-today-sales';
+import { AmulReturns } from './features/amul/amul-returns';
 import { AmulManager } from './features/amul/amul-manager';
 import { amulManagerGuard } from './core/guards/amul-manager-guard';
 
@@ -52,6 +53,7 @@ export const routes: Routes = [
       { path: '', redirectTo: 'manager', pathMatch: 'full' },
       { path: 'billing', component: AmulBilling },
       { path: 'today-sales', component: AmulTodaySales },
+      { path: 'returns', component: AmulReturns },
       { path: 'manager', component: AmulManager, canActivate: [amulManagerGuard] },
       { path: 'scanner-test', component: BarcodeTest },
       { path: 'products', component: AmulProducts },

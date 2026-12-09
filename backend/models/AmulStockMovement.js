@@ -4,7 +4,7 @@ const movementSchema = new mongoose.Schema({
   productId: { type: mongoose.Schema.Types.ObjectId, ref: 'AmulProduct', required: true, index: true },
   productName: { type: String, required: true },
   barcode: { type: String, default: '' },
-  type: { type: String, enum: ['opening', 'purchase', 'sale', 'adjustment'], required: true },
+  type: { type: String, enum: ['opening', 'purchase', 'sale', 'return', 'adjustment'], required: true },
   direction: { type: String, enum: ['in', 'out', null], default: null },
   reason: { type: String, trim: true, maxlength: 200, default: '' },
   quantity: { type: Number, required: true, min: 1 },

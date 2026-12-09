@@ -1,0 +1,135 @@
+<div class="amul-page-heading">
+  <div>
+    <h1>{{ 'Returns' | translate }}</h1>
+    <p>{{ 'Scan sold items to create a return bill, or review previous return bills.' | translate }}</p>
+  </div>
+</div>
+
+<mat-tab-group class="amul-report-tabs" animationDuration="180ms" (selectedIndexChange)="onTabChange($event)">
+  <mat-tab [label]="'Create return' | translate">
+    <section class="amul-panel amul-return-create">
+      <div class="amul-section-heading">
+        <div>
+          <h2>{{ 'Scan returned products' | translate }}</h2>
+          <p>{{ 'Scan the product barcode. Items must belong to an original Amul bill and can only be returned up to the sold quantity.' | translate }}</p>
+        </div>
+      </div>
+
+      <form class="amul-return-scan-form" (submit)="scanBarcode($event)">
+        <label class="amul-field">
+          {{ 'Product barcode' | translate }}
+          <input #barcodeInput [formControl]="barcodeControl" autocomplete="off"
+            [placeholder]="'Click here, scan barcode, press Enter' | translate">
+        </label>
+        <button type="submit" class="amul-button" [disabled]="scanning || saving">
+          {{ (scanning ? 'Checking...' : 'Scan item') | translate }}
+        </button>
+      </form>
+
+      <p class="amul-scan-message" *ngIf="scanMessage">{{ scanMessage | translate }}</p>
+      <div class="amul-return-candidates" *ngIf="candidates.length">
+        <button type="button" class="amul-return-candidate" *ngFor="let candidate of candidates"
+          (click)="selectCandidate(candidate)">
+          <strong>{{ candidate.invoiceNumber }}</strong>
+          <span>{{ candidate.item.name }} · {{ candidate.item.remainingQuantity }} {{ 'remaining' | translate }}</span>
+          <span>{{ candidate.createdAt | date:'short' }} · ₹{{ candidate.item.unitPrice.toFixed(2) }}</span>
+        </button>
+      </div>
+
+      <div class="amul-return-draft" *ngIf="selectedSaleId">
+        <div class="amul-section-heading">
+          <div>
+            <h2>{{ 'Return bill draft' | translate }}</h2>
+            <p>{{ 'Original invoice' | translate }}: <strong>{{ selectedInvoice }}</strong></p>
+          </div>
+          <button type="button" class="amul-button secondary" (click)="resetReturn()">
+            {{ 'Clear' | translate }}
+          </button>
+        </div>
+        <div class="amul-table-wrap" *ngIf="scannedItems.length">
+          <table class="amul-table">
+            <thead>
+              <tr>
+                <th>{{ 'Product' | translate }}</th>
+                <th>{{ 'Barcode' | translate }}</th>
+                <th class="right">{{ 'Quantity' | translate }}</th>
+                <th class="right">{{ 'Amount' | translate }}</th>
+                <th>{{ 'Actions' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of scannedItems">
+                <td>{{ item.name }}</td>
+                <td>{{ item.barcode }}</td>
+                <td class="right">{{ item.quantity }}</td>
+                <td class="right">₹{{ (item.unitPrice * item.quantity).toFixed(2) }}</td>
+                <td>
+                  <button type="button" class="amul-button secondary" (click)="removeScannedItem(item.productId)">
+                    {{ 'Remove' | translate }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <th colspan="3" class="right">{{ 'Return total (before bill discount)' | translate }}</th>
+                <th class="right">₹{{ returnTotal.toFixed(2) }}</th>
+                <th></th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <button type="button" class="amul-button danger" (click)="completeReturn()"
+          [disabled]="saving || !scannedItems.length">
+          {{ (saving ? 'Creating return bill...' : 'Create return bill') | translate }}
+        </button>
+      </div>
+    </section>
+  </mat-tab>
+
+  <mat-tab [label]="'Return bills' | translate">
+    <section class="amul-panel amul-return-list">
+      <div class="amul-section-heading">
+        <div>
+          <h2>{{ 'Completed return bills' | translate }}</h2>
+          <p>{{ 'Return invoices and returned quantities' | translate }}</p>
+        </div>
+        <button type="button" class="amul-button secondary" (click)="loadReturns()" [disabled]="loadingReturns">
+          {{ (loadingReturns ? 'Refreshing...' : 'Refresh') | translate }}
+        </button>
+      </div>
+      <div *ngIf="loadingReturns" class="amul-empty">{{ 'Loading...' | translate }}</div>
+      <div *ngIf="!loadingReturns && !returnBills.length" class="amul-empty">
+        {{ 'No return bills recorded yet.' | translate }}
+      </div>
+      <div class="amul-table-wrap" *ngIf="!loadingReturns && returnBills.length">
+        <table class="amul-table">
+          <thead>
+            <tr>
+              <th>{{ 'Return invoice' | translate }}</th>
+              <th>{{ 'Original invoice' | translate }}</th>
+              <th>{{ 'Date & Time' | translate }}</th>
+              <th>{{ 'Items' | translate }}</th>
+              <th>{{ 'Payment' | translate }}</th>
+              <th class="right">{{ 'Refund' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let bill of returnBills">
+              <td><strong>{{ bill.returnInvoiceNumber }}</strong></td>
+              <td>{{ bill.invoiceNumber }}</td>
+              <td>{{ bill.createdAt | date:'short' }}</td>
+              <td>
+                <span *ngFor="let item of bill.items; let last = last">
+                  {{ item.name }} × {{ item.quantity }}{{ last ? '' : ', ' }}
+                </span>
+              </td>
+              <td>{{ bill.paymentMethod | uppercase | translate }}</td>
+              <td class="right"><strong>₹{{ bill.refundAmount.toFixed(2) }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </mat-tab>
+</mat-tab-group>

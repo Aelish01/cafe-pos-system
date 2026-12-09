@@ -13,6 +13,9 @@ const {
   createPurchase,
   createStockAdjustment,
   createSale,
+  getReturnCandidates,
+  getReturns,
+  returnSale,
   deleteSale,
   getSales,
   getSalesSummary,
@@ -40,6 +43,9 @@ router.get('/inventory/summary', amulManagerMiddleware, getInventorySummary);
 router.get('/products/:id/stock-history', amulManagerMiddleware, getProductStockHistory);
 router.get('/movements', amulManagerMiddleware, getMovements);
 router.post('/sales', createSale);
+router.post('/returns', returnSale);
+router.get('/returns', getReturns);
+router.get('/returns/lookup/:barcode', getReturnCandidates);
 router.delete('/sales/:id', amulManagerMiddleware, deleteSale);
 router.get('/sales/today', getTodaySales);
 router.get('/sales/summary', amulManagerMiddleware, getSalesSummary);

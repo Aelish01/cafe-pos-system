@@ -14,11 +14,12 @@ import {
   AmulService
 } from '../../core/services/amul';
 import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../core/services/language';
 
 @Component({
   selector: 'app-amul-dashboard',
   standalone: true,
-  imports: [CommonModule, MatSnackBarModule, MatTabsModule, RouterLink, PaginationControls],
+  imports: [CommonModule, MatSnackBarModule, MatTabsModule, RouterLink, PaginationControls, TranslatePipe],
   templateUrl: './amul-dashboard.html'
 })
 export class AmulDashboard implements OnInit {

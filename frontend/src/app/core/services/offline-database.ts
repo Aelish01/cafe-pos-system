@@ -190,12 +190,22 @@ export class OfflineDatabase {
           db.createObjectStore('offlineCredentials', { keyPath: 'usernameKey' });
         }
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const database = request.result;
+        database.onversionchange = () => {
+          database.close();
+          this.database = undefined;
+        };
+        resolve(database);
+      };
       request.onerror = () => {
         this.database = undefined;
         reject(request.error || new Error('Could not open offline storage'));
       };
-      request.onblocked = () => reject(new Error('Offline storage upgrade is blocked by another tab'));
+      request.onblocked = () => {
+        this.database = undefined;
+        reject(new Error('Offline storage upgrade is blocked by another tab. Close other POS tabs and retry.'));
+      };
     });
     return this.database;
   }

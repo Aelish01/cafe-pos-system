@@ -6,20 +6,20 @@
     <div class="logo"><span>☕</span><h2>Cafe POS</h2></div>
     <mat-nav-list>
       <a mat-list-item routerLink="/admin/dashboard" routerLinkActive="active" (click)="closeSidenavIfMobile()">
-        <mat-icon matListItemIcon>dashboard</mat-icon><span matListItemTitle>Dashboard</span>
+        <mat-icon matListItemIcon>dashboard</mat-icon>        <span matListItemTitle>{{ 'Dashboard' | translate }}</span>
       </a>
       <a mat-list-item routerLink="/admin/menu" routerLinkActive="active" (click)="closeSidenavIfMobile()">
-        <mat-icon matListItemIcon>restaurant_menu</mat-icon><span matListItemTitle>Menu Management</span>
+        <mat-icon matListItemIcon>restaurant_menu</mat-icon>        <span matListItemTitle>{{ 'Menu Management' | translate }}</span>
       </a>
       <a mat-list-item routerLink="/admin/sales" routerLinkActive="active" (click)="closeSidenavIfMobile()">
-        <mat-icon matListItemIcon>assessment</mat-icon><span matListItemTitle>Sales Report</span>
+        <mat-icon matListItemIcon>assessment</mat-icon>        <span matListItemTitle>{{ 'Sales Report' | translate }}</span>
       </a>
       <a mat-list-item routerLink="/admin/users" routerLinkActive="active" (click)="closeSidenavIfMobile()">
-        <mat-icon matListItemIcon>people</mat-icon><span matListItemTitle>User Management</span>
+        <mat-icon matListItemIcon>people</mat-icon>        <span matListItemTitle>{{ 'User Management' | translate }}</span>
       </a>
       <mat-divider></mat-divider>
       <a mat-list-item (click)="authService.logout()" class="logout-item">
-        <mat-icon matListItemIcon>logout</mat-icon><span matListItemTitle>Logout</span>
+        <mat-icon matListItemIcon>logout</mat-icon>        <span matListItemTitle>{{ 'Logout' | translate }}</span>
       </a>
     </mat-nav-list>
   </mat-sidenav>
@@ -29,43 +29,43 @@
       <button mat-icon-button *ngIf="isMobile" (click)="toggleSidenav()" class="menu-btn">
         <mat-icon>menu</mat-icon>
       </button>
-      <span>User Management</span>
+      <span>{{ 'User Management' | translate }}</span>
       <span class="spacer"></span>
       <span class="user-name" *ngIf="!isMobile">{{ authService.getUser()?.name }}</span>
     </mat-toolbar>
 
     <div class="content">
       <div class="header-actions">
-        <span class="count-label" *ngIf="!loading">{{ totalItems }} users</span>
+        <span class="count-label" *ngIf="!loading">{{ totalItems }} {{ 'users' | translate }}</span>
         <button mat-raised-button color="primary" (click)="openDialog()">
-          <mat-icon>person_add</mat-icon> Add User
+          <mat-icon>person_add</mat-icon> {{ 'Add User' | translate }}
         </button>
       </div>
 
       <section class="offline-devices">
         <div class="offline-devices-heading">
           <div>
-            <h2>Seller offline terminals</h2>
-            <p>New terminals appear after a seller signs in online. After approval, the seller must sign in online once more to enable offline access.</p>
+            <h2>{{ 'Seller offline terminals' | translate }}</h2>
+            <p>{{ 'New terminals appear after a seller signs in online. After approval, the seller must sign in online once more to enable offline access.' | translate }}</p>
           </div>
-          <button mat-stroked-button type="button" (click)="loadOfflineDevices()" [disabled]="loadingDevices">Refresh</button>
+          <button mat-stroked-button type="button" (click)="loadOfflineDevices()" [disabled]="loadingDevices">{{ 'Refresh' | translate }}</button>
         </div>
-        <div *ngIf="loadingDevices" class="device-loading">Loading terminals...</div>
+        <div *ngIf="loadingDevices" class="device-loading">{{ 'Loading terminals...' | translate }}</div>
         <article class="offline-device" *ngFor="let device of offlineDevices">
           <div class="offline-device-info">
             <strong>{{ device.deviceName }}</strong>
-            <span>{{ device.userId?.name || 'Deleted seller' }} <ng-container *ngIf="device.userId">(@{{ device.userId.username }})</ng-container></span>
+            <span>{{ device.userId?.name || ('Deleted seller' | translate) }} <ng-container *ngIf="device.userId">(@{{ device.userId.username }})</ng-container></span>
             <small>Requested {{ device.requestedAt | date:'medium' }} · Last seen {{ device.lastSeenAt | date:'short' }}</small>
           </div>
           <span class="terminal-status" [ngClass]="device.status">{{ device.status | titlecase }}</span>
           <div class="terminal-actions">
             <button *ngIf="device.status !== 'approved'" mat-stroked-button color="primary"
-              type="button" (click)="updateDeviceStatus(device, 'approved')">Approve</button>
+              type="button" (click)="updateDeviceStatus(device, 'approved')">{{ 'Approve' | translate }}</button>
             <button *ngIf="device.status === 'approved'" mat-stroked-button color="warn"
-              type="button" (click)="updateDeviceStatus(device, 'revoked')">Revoke</button>
+              type="button" (click)="updateDeviceStatus(device, 'revoked')">{{ 'Revoke' | translate }}</button>
           </div>
         </article>
-        <p *ngIf="!loadingDevices && !offlineDevices.length" class="device-empty">No seller terminals have requested offline access.</p>
+        <p *ngIf="!loadingDevices && !offlineDevices.length" class="device-empty">{{ 'No seller terminals have requested offline access.' | translate }}</p>
       </section>
 
       <div *ngIf="loading" class="loading-container"><mat-spinner diameter="48"></mat-spinner></div>
@@ -75,47 +75,47 @@
         <mat-card-content>
           <table mat-table [dataSource]="users" class="users-table">
             <ng-container matColumnDef="username">
-              <th mat-header-cell *matHeaderCellDef>Username</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Username' | translate }}</th>
               <td mat-cell *matCellDef="let user">{{ user.username }}</td>
             </ng-container>
             <ng-container matColumnDef="name">
-              <th mat-header-cell *matHeaderCellDef>Name</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Name' | translate }}</th>
               <td mat-cell *matCellDef="let user">{{ user.name }}</td>
             </ng-container>
             <ng-container matColumnDef="role">
-              <th mat-header-cell *matHeaderCellDef>Role</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Role' | translate }}</th>
               <td mat-cell *matCellDef="let user">
-                <span [class]="'role-badge ' + user.role">{{ user.role | titlecase }}</span>
+                <span [class]="'role-badge ' + user.role">{{ user.role | titlecase | translate }}</span>
               </td>
             </ng-container>
             <ng-container matColumnDef="businessUnit">
-              <th mat-header-cell *matHeaderCellDef>POS Access</th>
-              <td mat-cell *matCellDef="let user">{{ accessLabel(user) }}</td>
+              <th mat-header-cell *matHeaderCellDef>{{ 'POS Access' | translate }}</th>
+              <td mat-cell *matCellDef="let user">{{ accessLabel(user) | translate }}</td>
             </ng-container>
             <ng-container matColumnDef="isActive">
-              <th mat-header-cell *matHeaderCellDef>Status</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Status' | translate }}</th>
               <td mat-cell *matCellDef="let user">
                 <span [class]="'status-badge ' + (user.isActive ? 'active' : 'inactive')">
-                  {{ user.isActive ? 'Active' : 'Inactive' }}
+                  {{ (user.isActive ? 'Active' : 'Inactive') | translate }}
                 </span>
               </td>
             </ng-container>
             <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef>Actions</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Actions' | translate }}</th>
               <td mat-cell *matCellDef="let user">
-                <button mat-icon-button color="primary" (click)="openDialog(user)" matTooltip="Edit">
+                <button mat-icon-button color="primary" (click)="openDialog(user)" [matTooltip]="'Edit' | translate">
                   <mat-icon>edit</mat-icon>
                 </button>
-                <button mat-icon-button color="accent" (click)="openResetPasswordDialog(user)" matTooltip="Change password">
+                <button mat-icon-button color="accent" (click)="openResetPasswordDialog(user)" [matTooltip]="'Change password' | translate">
                   <mat-icon>lock_reset</mat-icon>
                 </button>
                 <button mat-icon-button [color]="user.isActive ? 'warn' : 'primary'"
                         (click)="toggleStatus(user._id!)"
-                        [matTooltip]="user.isActive ? 'Deactivate' : 'Activate'">
+                        [matTooltip]="(user.isActive ? 'Deactivate' : 'Activate') | translate">
                   <mat-icon>{{ user.isActive ? 'block' : 'check_circle' }}</mat-icon>
                 </button>
                 <button mat-icon-button color="warn" (click)="deleteUser(user)"
-                        [disabled]="!canDeleteUser(user)" matTooltip="Delete user">
+                        [disabled]="!canDeleteUser(user)" [matTooltip]="'Delete user' | translate">
                   <mat-icon>delete</mat-icon>
                 </button>
               </td>
@@ -136,10 +136,10 @@
                 <span class="user-name-text">{{ user.name }}</span>
                 <span class="user-username">@{{ user.username }}</span>
                 <div class="user-badges">
-                  <span [class]="'role-badge ' + user.role">{{ user.role | titlecase }}</span>
-                  <span class="status-badge">{{ accessLabel(user) }}</span>
+                  <span [class]="'role-badge ' + user.role">{{ user.role | titlecase | translate }}</span>
+                  <span class="status-badge">{{ accessLabel(user) | translate }}</span>
                   <span [class]="'status-badge ' + (user.isActive ? 'active' : 'inactive')">
-                    {{ user.isActive ? 'Active' : 'Inactive' }}
+                    {{ (user.isActive ? 'Active' : 'Inactive') | translate }}
                   </span>
                 </div>
                 <app-pagination-controls *ngIf="!loading" [page]="page" [pageSize]="pageSize"
@@ -148,10 +148,10 @@
             </div>
             <div class="user-actions">
               <button mat-stroked-button (click)="openDialog(user)">
-                <mat-icon>edit</mat-icon> Edit
+                <mat-icon>edit</mat-icon> {{ 'Edit' | translate }}
               </button>
               <button mat-stroked-button color="accent" (click)="openResetPasswordDialog(user)">
-                <mat-icon>lock_reset</mat-icon> Change password
+                <mat-icon>lock_reset</mat-icon> {{ 'Change password' | translate }}
               </button>
               <button mat-stroked-button [color]="user.isActive ? 'warn' : 'primary'"
                       (click)="toggleStatus(user._id!)">
@@ -159,14 +159,14 @@
               </button>
               <button mat-stroked-button color="warn" (click)="deleteUser(user)"
                       [disabled]="!canDeleteUser(user)">
-                <mat-icon>delete</mat-icon> Delete
+                <mat-icon>delete</mat-icon> {{ 'Delete' | translate }}
               </button>
             </div>
           </mat-card-content>
         </mat-card>
 
         <div *ngIf="users.length === 0" class="empty-state">
-          <mat-icon>people</mat-icon><p>No users found.</p>
+          <mat-icon>people</mat-icon><p>{{ 'No users found.' | translate }}</p>
         </div>
       </div>
     </div>

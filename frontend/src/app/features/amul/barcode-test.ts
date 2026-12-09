@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AmulProduct, AmulService } from '../../core/services/amul';
+import { TranslatePipe } from '../../core/services/language';
 
 interface ScanRecord {
   barcode: string;
@@ -13,7 +14,7 @@ interface ScanRecord {
 @Component({
   selector: 'app-barcode-test',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule],
+  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule, TranslatePipe],
   templateUrl: './barcode-test.html'
 })
 export class BarcodeTest implements OnInit, AfterViewInit, OnDestroy {

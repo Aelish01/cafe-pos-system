@@ -64,6 +64,23 @@ export interface AmulSale {
   paymentStatus: 'paid' | 'pendingSync';
   createdByName: string;
   createdAt: string;
+  returnStatus?: 'active' | 'partial' | 'returned';
+  refundAmount?: number;
+  returns?: Array<{
+    returnInvoiceNumber: string;
+    returnedAt: string;
+    returnedByName: string;
+    refundAmount: number;
+    items: Array<{
+      productId: string;
+      name: string;
+      barcode: string;
+      quantity: number;
+      unitPrice: number;
+      purchasePrice: number;
+      lineTotal: number;
+    }>;
+  }>;
   clientOperationId?: string;
   syncState?: OfflineOperationStatus;
   syncError?: string;
@@ -71,7 +88,7 @@ export interface AmulSale {
 
 export interface AmulMovement {
   _id: string;
-  type: 'opening' | 'purchase' | 'sale' | 'adjustment';
+  type: 'opening' | 'purchase' | 'sale' | 'return' | 'adjustment';
   direction: 'in' | 'out' | null;
   reason: string;
   productId: string;
@@ -139,6 +156,40 @@ export interface AmulTodaySalesPage extends PaginatedResponse<AmulSale> {
   productsSold: number;
   totalDiscount: number;
   sales: AmulSale[];
+}
+
+export interface AmulReturnCandidate {
+  saleId: string;
+  invoiceNumber: string;
+  createdAt: string;
+  paymentMethod: AmulPaymentMethod;
+  item: {
+    productId: string;
+    name: string;
+    barcode: string;
+    unitPrice: number;
+    quantity: number;
+    returnedQuantity: number;
+    remainingQuantity: number;
+  };
+}
+
+export interface AmulReturnBill {
+  returnInvoiceNumber: string;
+  invoiceNumber: string;
+  originalSaleId: string;
+  createdAt: string;
+  createdByName: string;
+  paymentMethod: AmulPaymentMethod;
+  refundAmount: number;
+  items: Array<{
+    productId: string;
+    name: string;
+    barcode: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
 }
 
 export interface AmulInventorySummary {
@@ -514,6 +565,32 @@ export class AmulService {
         })
       ))
     );
+  }
+
+  lookupReturnBarcode(barcode: string): Observable<AmulReturnCandidate[]> {
+    return this.http.get<AmulReturnCandidate[]>(
+      `${this.API}/returns/lookup/${encodeURIComponent(barcode)}`
+    );
+  }
+
+  createReturn(saleId: string, items: Array<{ productId: string; quantity: number }>): Observable<{
+    message: string;
+    returnInvoiceNumber: string;
+    invoiceNumber: string;
+    refundAmount: number;
+    paymentMethod: AmulPaymentMethod;
+  }> {
+    return this.http.post<{
+      message: string;
+      returnInvoiceNumber: string;
+      invoiceNumber: string;
+      refundAmount: number;
+      paymentMethod: AmulPaymentMethod;
+    }>(`${this.API}/returns`, { saleId, items });
+  }
+
+  getReturns(): Observable<AmulReturnBill[]> {
+    return this.http.get<AmulReturnBill[]>(`${this.API}/returns`);
   }
 
   getSales(from: string, to: string): Observable<AmulSale[]> {

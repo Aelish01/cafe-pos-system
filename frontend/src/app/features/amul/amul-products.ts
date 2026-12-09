@@ -19,6 +19,7 @@ import {
   ExternalBarcodeProduct
 } from '../../core/services/amul';
 import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../core/services/language';
 
 type StockFilter = 'all' | 'available' | 'low' | 'out';
 type ProductSort = 'name' | 'sold-high' | 'sold-low' | 'stock-high' | 'stock-low';
@@ -26,7 +27,7 @@ type ProductSort = 'name' | 'sold-high' | 'sold-low' | 'stock-high' | 'stock-low
 @Component({
   selector: 'app-amul-products',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule, PaginationControls],
+  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule, PaginationControls, TranslatePipe],
   templateUrl: './amul-products.html'
 })
 export class AmulProducts implements OnInit {

@@ -21,6 +21,7 @@ import { Subscription } from 'rxjs';
 import { BillService, Bill } from '../../../core/services/bill';
 import { AuthService } from '../../../core/services/auth';
 import { PageChange, PaginationControls } from '../../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../../core/services/language';
 
 @Component({
   selector: 'app-sales-report',
@@ -30,7 +31,7 @@ import { PageChange, PaginationControls } from '../../../shared/pagination-contr
     MatTableModule, MatButtonModule, MatIconModule, MatCardModule,
     MatFormFieldModule, MatInputModule, MatDatepickerModule, MatNativeDateModule,
     MatSidenavModule, MatToolbarModule, MatListModule, MatDividerModule,
-    MatProgressSpinnerModule, MatExpansionModule, RouterModule, PaginationControls
+    MatProgressSpinnerModule, MatExpansionModule, RouterModule, PaginationControls, TranslatePipe
   ],
   templateUrl: './sales-report.html',
   styleUrl: './sales-report.scss'

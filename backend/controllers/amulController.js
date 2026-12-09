@@ -3,6 +3,7 @@ const AmulProduct = require('../models/AmulProduct');
 const AmulSale = require('../models/AmulSale');
 const AmulStockMovement = require('../models/AmulStockMovement');
 const createAmulInvoiceNumber = require('../utils/createAmulInvoiceNumber');
+const createAmulReturnInvoiceNumber = require('../utils/createAmulReturnInvoiceNumber');
 const { getPagination, paginated } = require('../utils/pagination');
 
 const CATEGORIES = new Set([
@@ -163,8 +164,11 @@ exports.getProducts = async (req, res) => {
       const productIds = products.map(product => product._id);
       const sales = productIds.length
         ? await AmulStockMovement.aggregate([
-            { $match: { productId: { $in: productIds }, type: 'sale' } },
-            { $group: { _id: '$productId', quantity: { $sum: '$quantity' } } }
+            { $match: { productId: { $in: productIds }, type: { $in: ['sale', 'return'] } } },
+            { $group: {
+              _id: '$productId',
+              quantity: { $sum: { $cond: [{ $eq: ['$type', 'sale'] }, '$quantity', { $multiply: ['$quantity', -1] }] } }
+            } }
           ])
         : [];
       const soldById = new Map(sales.map(sale => [String(sale._id), sale.quantity]));
@@ -672,6 +676,11 @@ exports.deleteSale = async (req, res) => {
     await session.withTransaction(async () => {
       const sale = await AmulSale.findById(req.params.id).session(session);
       if (!sale) return;
+      if (sale.returnStatus === 'partial' || sale.returnStatus === 'returned' || sale.returns?.length) {
+        const error = new Error('Bills with recorded returns are kept for audit and cannot be deleted');
+        error.status = 409;
+        throw error;
+      }
 
       for (const item of sale.items) {
         await AmulProduct.updateOne(
@@ -692,9 +701,261 @@ exports.deleteSale = async (req, res) => {
     if (!deletedSale) return res.status(404).json({ message: 'Amul bill not found' });
     res.json({ message: 'Amul bill deleted and stock restored' });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     handleError(res, error, 'Unable to delete Amul bill');
   } finally {
     if (session) await session.endSession();
+  }
+};
+
+exports.returnSale = async (req, res) => {
+  const { items: requestedItems, saleId } = req.body || {};
+  if (!mongoose.isValidObjectId(saleId)) {
+    return res.status(400).json({ message: 'A valid original sale ID is required' });
+  }
+  if (!Array.isArray(requestedItems) || !requestedItems.length) {
+    return res.status(400).json({ message: 'Select at least one bill item to return' });
+  }
+  const quantities = new Map();
+  for (const item of requestedItems) {
+    if (!item || !mongoose.isValidObjectId(item.productId) || !isPositiveInteger(item.quantity)) {
+      return res.status(400).json({ message: 'Each returned item needs a valid productId and positive integer quantity' });
+    }
+    const id = String(item.productId);
+    if (quantities.has(id)) {
+      return res.status(400).json({ message: 'Each product may only appear once in a return request' });
+    }
+    quantities.set(id, item.quantity);
+  }
+
+  let session;
+  try {
+    session = await mongoose.startSession();
+    let returnedSale;
+    await session.withTransaction(async () => {
+      const sale = await AmulSale.findById(saleId).session(session);
+      if (!sale) return;
+      if (req.user.role === 'seller' && String(sale.createdBy) !== String(req.user.id)) {
+        const error = new Error('You can only return bills created by your account');
+        error.status = 403;
+        throw error;
+      }
+      if (sale.returnStatus === 'returned') {
+        const error = new Error('This bill has already been fully returned');
+        error.status = 409;
+        throw error;
+      }
+
+      const alreadyReturned = new Map();
+      let previouslyReturnedGrossCents = 0;
+      for (const entry of sale.returns || []) {
+        for (const item of entry.items) {
+          const id = String(item.productId);
+          alreadyReturned.set(id, (alreadyReturned.get(id) || 0) + item.quantity);
+          previouslyReturnedGrossCents += Math.round(item.lineTotal * 100);
+        }
+      }
+
+      const saleItemsById = new Map(sale.items.map(item => [String(item.productId), item]));
+      const returnItems = [];
+      let returnGrossCents = 0;
+      let returnCostCents = 0;
+      for (const [productId, quantity] of quantities) {
+        const item = saleItemsById.get(productId);
+        if (!item) {
+          const error = new Error('A selected product is not part of this bill');
+          error.status = 400;
+          throw error;
+        }
+        const remaining = item.quantity - (alreadyReturned.get(productId) || 0);
+        if (quantity > remaining) {
+          const error = new Error(`${item.name} has only ${remaining} units remaining to return`);
+          error.status = 409;
+          throw error;
+        }
+
+        const lineTotalCents = Math.round(item.unitPrice * 100) * quantity;
+        returnGrossCents += lineTotalCents;
+        returnCostCents += Math.round(item.purchasePrice * 100) * quantity;
+        returnItems.push({
+          productId: item.productId,
+          name: item.name,
+          barcode: item.barcode,
+          quantity,
+          unitPrice: item.unitPrice,
+          purchasePrice: item.purchasePrice,
+          lineTotal: lineTotalCents / 100
+        });
+
+        const update = await AmulProduct.updateOne(
+          { _id: item.productId },
+          { $inc: { currentStock: quantity } },
+          { session }
+        );
+        if (!update.matchedCount) {
+          const error = new Error(`Product "${item.name}" no longer exists; the bill cannot be returned`);
+          error.status = 409;
+          throw error;
+        }
+
+        await AmulStockMovement.create([{
+          productId: item.productId,
+          productName: item.name,
+          barcode: item.barcode,
+          type: 'return',
+          direction: 'in',
+          reason: `Return for invoice ${sale.invoiceNumber}`,
+          quantity,
+          unitPrice: item.unitPrice,
+          unitCost: item.purchasePrice,
+          referenceId: sale._id,
+          createdBy: req.user.id,
+          createdByName: req.user.name || req.user.username || ''
+        }], { session });
+      }
+
+      const oldRefundCents = Math.round((sale.refundAmount || 0) * 100);
+      const oldRefundCostCents = Math.round((sale.refundCost || 0) * 100);
+      const saleSubtotalCents = Math.round(sale.subtotal * 100);
+      const cumulativeGrossCents = previouslyReturnedGrossCents + returnGrossCents;
+      const cumulativeRefundCents = cumulativeGrossCents >= saleSubtotalCents
+        ? Math.round(sale.totalAmount * 100)
+        : Math.round(Math.round(sale.totalAmount * 100) * cumulativeGrossCents / saleSubtotalCents);
+      const thisRefundCents = cumulativeRefundCents - oldRefundCents;
+      const cumulativeReturnCostCents = oldRefundCostCents + returnCostCents;
+      if (thisRefundCents < 0) {
+        const error = new Error('Return refund total is inconsistent with previous return records');
+        error.status = 409;
+        throw error;
+      }
+      const returnedQuantity = new Map(alreadyReturned);
+      for (const [productId, quantity] of quantities) {
+        returnedQuantity.set(productId, (returnedQuantity.get(productId) || 0) + quantity);
+      }
+      const fullyReturned = sale.items.every(item =>
+        (returnedQuantity.get(String(item.productId)) || 0) >= item.quantity
+      );
+      const returnedAt = new Date();
+      const returnedByName = req.user.name || '';
+      const returnInvoiceNumber = createAmulReturnInvoiceNumber(new mongoose.Types.ObjectId());
+      const saleStatusFilter = sale.isDefault('returnStatus')
+        ? { returnStatus: { $exists: false } }
+        : { returnStatus: sale.returnStatus };
+      const update = await AmulSale.updateOne(
+        { _id: sale._id, ...saleStatusFilter },
+        {
+          $set: {
+            returnStatus: fullyReturned ? 'returned' : 'partial',
+            returnedAt,
+            returnedBy: req.user.id,
+            returnedByName,
+            refundAmount: cumulativeRefundCents / 100,
+            refundCost: cumulativeReturnCostCents / 100
+          },
+          $push: {
+            returns: {
+              returnInvoiceNumber,
+              returnedAt,
+              returnedBy: req.user.id,
+              returnedByName,
+              refundAmount: thisRefundCents / 100,
+              returnCost: returnCostCents / 100,
+              items: returnItems
+            }
+          }
+        },
+        { session }
+      );
+      if (!update.modifiedCount) {
+        const error = new Error('This bill changed while processing. Refresh and try again.');
+        error.status = 409;
+        throw error;
+      }
+      returnedSale = {
+        invoiceNumber: sale.invoiceNumber,
+        returnInvoiceNumber,
+        refundAmount: thisRefundCents / 100,
+        paymentMethod: sale.paymentMethod,
+      };
+    });
+
+    if (!returnedSale) return res.status(404).json({ message: 'Amul bill not found' });
+    res.json({
+      message: `Return ${returnedSale.returnInvoiceNumber} recorded for invoice ${returnedSale.invoiceNumber}; stock restored. Refund ₹${returnedSale.refundAmount.toFixed(2)} is recorded against ${returnedSale.paymentMethod.toUpperCase()}; process any payment refund separately.`,
+      ...returnedSale
+    });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    handleError(res, error, 'Unable to return Amul bill');
+  } finally {
+    if (session) await session.endSession();
+  }
+};
+
+exports.getReturnCandidates = async (req, res) => {
+  const barcode = normalizeBarcode(req.params.barcode);
+  if (!barcode) return res.status(400).json({ message: 'A valid product barcode is required' });
+  try {
+    const filter = { 'items.barcode': barcode };
+    if (req.user.role === 'seller') filter.createdBy = req.user.id;
+    const sales = await AmulSale.find(filter).sort({ createdAt: -1 }).limit(50).lean();
+    const candidates = [];
+    for (const sale of sales) {
+      if (sale.returnStatus === 'returned') continue;
+      const item = sale.items.find(entry => entry.barcode === barcode);
+      if (!item) continue;
+      const returnedQuantity = (sale.returns || []).reduce((total, entry) =>
+        total + entry.items.reduce(
+          (quantity, returnedItem) => quantity +
+            (String(returnedItem.productId) === String(item.productId) ? returnedItem.quantity : 0),
+          0
+        ),
+      0);
+      const remainingQuantity = item.quantity - returnedQuantity;
+      if (remainingQuantity < 1) continue;
+      candidates.push({
+        saleId: sale._id,
+        invoiceNumber: sale.invoiceNumber,
+        createdAt: sale.createdAt,
+        paymentMethod: sale.paymentMethod,
+        item: {
+          productId: item.productId,
+          name: item.name,
+          barcode: item.barcode,
+          unitPrice: item.unitPrice,
+          quantity: item.quantity,
+          returnedQuantity,
+          remainingQuantity
+        }
+      });
+    }
+    res.json(candidates);
+  } catch (error) {
+    handleError(res, error, 'Unable to find bills for this return barcode');
+  }
+};
+
+exports.getReturns = async (req, res) => {
+  try {
+    const filter = { 'returns.0': { $exists: true } };
+    if (req.user.role === 'seller') filter['returns.returnedBy'] = req.user.id;
+    const sales = await AmulSale.find(filter)
+      .select('invoiceNumber createdAt paymentMethod returns')
+      .sort({ returnedAt: -1, createdAt: -1 })
+      .lean();
+    const returns = sales.flatMap(sale => (sale.returns || []).map(entry => ({
+      returnInvoiceNumber: entry.returnInvoiceNumber,
+      invoiceNumber: sale.invoiceNumber,
+      originalSaleId: sale._id,
+      createdAt: entry.returnedAt,
+      createdByName: entry.returnedByName,
+      paymentMethod: sale.paymentMethod,
+      refundAmount: entry.refundAmount,
+      items: entry.items
+    }))).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    res.json(returns);
+  } catch (error) {
+    handleError(res, error, 'Unable to retrieve Amul return bills');
   }
 };
 
@@ -743,27 +1004,69 @@ exports.getSalesSummary = async (req, res) => {
   try {
     const [totals, topProducts] = await Promise.all([
       AmulSale.aggregate([
-        { $match: range.query },
+        { $match: { ...range.query, returnStatus: { $ne: 'returned' } } },
         { $group: {
           _id: null,
-          totalSales: { $sum: '$totalAmount' },
+          totalSales: { $sum: { $subtract: ['$totalAmount', { $ifNull: ['$refundAmount', 0] }] } },
           totalBills: { $sum: 1 },
-          productsSold: { $sum: { $sum: '$items.quantity' } },
-          grossProfit: { $sum: '$grossProfit' },
-          cashSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, '$totalAmount', 0] } },
-          upiSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'upi'] }, '$totalAmount', 0] } },
-          cardSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, '$totalAmount', 0] } }
+          productsSold: { $sum: { $subtract: [
+            { $sum: '$items.quantity' },
+            { $reduce: {
+              input: { $ifNull: ['$returns', []] },
+              initialValue: 0,
+              in: { $add: ['$$value', { $sum: '$$this.items.quantity' }] }
+            } }
+          ] } },
+          grossProfit: { $sum: { $subtract: [
+            '$grossProfit',
+            { $subtract: [{ $ifNull: ['$refundAmount', 0] }, { $ifNull: ['$refundCost', 0] }] }
+          ] } },
+          cashSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, { $subtract: ['$totalAmount', { $ifNull: ['$refundAmount', 0] }] }, 0] } },
+          upiSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'upi'] }, { $subtract: ['$totalAmount', { $ifNull: ['$refundAmount', 0] }] }, 0] } },
+          cardSales: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, { $subtract: ['$totalAmount', { $ifNull: ['$refundAmount', 0] }] }, 0] } }
         } }
       ]),
       AmulSale.aggregate([
-        { $match: range.query },
+        { $match: { ...range.query, returnStatus: { $ne: 'returned' } } },
         { $unwind: '$items' },
+        { $set: {
+          _returnedQuantity: {
+            $reduce: {
+              input: { $ifNull: ['$returns', []] },
+              initialValue: 0,
+              in: {
+                $add: [
+                  '$$value',
+                  {
+                    $sum: {
+                      $map: {
+                        input: '$$this.items',
+                        as: 'returnedItem',
+                        in: {
+                          $cond: [
+                            { $eq: ['$$returnedItem.productId', '$items.productId'] },
+                            '$$returnedItem.quantity',
+                            0
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        } },
+        { $set: {
+          _remainingQuantity: { $max: [0, { $subtract: ['$items.quantity', '$_returnedQuantity'] }] }
+        } },
+        { $match: { $expr: { $gt: ['$_remainingQuantity', 0] } } },
         { $group: {
           _id: '$items.productId',
           productId: { $first: '$items.productId' },
           name: { $first: '$items.name' },
-          quantity: { $sum: '$items.quantity' },
-          revenue: { $sum: '$items.lineTotal' }
+          quantity: { $sum: '$_remainingQuantity' },
+          revenue: { $sum: { $multiply: ['$items.unitPrice', '$_remainingQuantity'] } }
         } },
         { $sort: { quantity: -1, revenue: -1 } },
         { $project: { _id: 0, productId: 1, name: 1, quantity: 1, revenue: 1 } }
@@ -816,23 +1119,35 @@ exports.getReport = async (req, res) => {
   const bounds = reportBounds(period);
   try {
     const sales = await AmulSale.find({
-      createdAt: { $gte: bounds.from, $lt: bounds.to }
-    }).select('items subtotal discountAmount totalAmount grossProfit paymentMethod createdAt');
+      createdAt: { $gte: bounds.from, $lt: bounds.to },
+      returnStatus: { $ne: 'returned' }
+    }).select('items returns subtotal discountAmount totalAmount grossProfit refundAmount refundCost paymentMethod createdAt');
     let totalSales = 0;
     let productsSold = 0;
     let grossProfit = 0;
     const paymentTotals = { cash: 0, upi: 0, card: 0 };
     const topProducts = new Map();
     for (const sale of sales) {
-      totalSales += sale.totalAmount;
-      grossProfit += sale.grossProfit;
-      paymentTotals[sale.paymentMethod] += sale.totalAmount;
+      const refundAmount = sale.refundAmount || 0;
+      const refundCost = sale.refundCost || 0;
+      totalSales += sale.totalAmount - refundAmount;
+      grossProfit += sale.grossProfit - refundAmount + refundCost;
+      paymentTotals[sale.paymentMethod] += sale.totalAmount - refundAmount;
+      const returnedByProduct = new Map();
+      for (const entry of sale.returns || []) {
+        for (const item of entry.items) {
+          const id = String(item.productId);
+          returnedByProduct.set(id, (returnedByProduct.get(id) || 0) + item.quantity);
+        }
+      }
       for (const item of sale.items) {
-        productsSold += item.quantity;
+        const quantity = Math.max(0, item.quantity - (returnedByProduct.get(String(item.productId)) || 0));
+        if (!quantity) continue;
+        productsSold += quantity;
         const key = String(item.productId);
         const product = topProducts.get(key) || { name: item.name, quantity: 0, revenue: 0 };
-        product.quantity += item.quantity;
-        product.revenue += item.lineTotal;
+        product.quantity += quantity;
+        product.revenue += item.unitPrice * quantity;
         topProducts.set(key, product);
       }
     }
@@ -865,8 +1180,48 @@ exports.getTodaySales = async (req, res) => {
   try {
     const filter = { createdAt: { $gte: bounds.from, $lt: bounds.to } };
     if (req.user.role === 'seller') filter.createdBy = req.user.id;
+    if (req.query.returned === 'true') filter.returnStatus = { $in: ['partial', 'returned'] };
+    else if (req.query.returnable === 'true') {
+      filter.$or = [
+        { returnStatus: { $in: ['active', 'partial'] } },
+        { returnStatus: { $exists: false } }
+      ];
+    }
     const query = AmulSale.find(filter).sort({ createdAt: -1, _id: -1 });
-    const amountCents = { $round: [{ $multiply: ['$totalAmount', 100] }, 0] };
+    const activeAmountCents = {
+      $cond: [
+        { $ne: ['$returnStatus', 'returned'] },
+        { $round: [{ $multiply: [{ $subtract: ['$totalAmount', { $ifNull: ['$refundAmount', 0] }] }, 100] }, 0] },
+        0
+      ]
+    };
+    const returnedQuantity = {
+      $reduce: {
+        input: { $ifNull: ['$returns', []] },
+        initialValue: 0,
+        in: { $add: ['$$value', { $sum: '$$this.items.quantity' }] }
+      }
+    };
+    const returnedGrossCents = {
+      $reduce: {
+        input: { $ifNull: ['$returns', []] },
+        initialValue: 0,
+        in: {
+          $add: [
+            '$$value',
+            {
+              $sum: {
+                $map: {
+                  input: '$$this.items',
+                  as: 'returnedItem',
+                  in: { $round: [{ $multiply: ['$$returnedItem.lineTotal', 100] }, 0] }
+                }
+              }
+            }
+          ]
+        }
+      }
+    };
     const [sales, total, aggregate] = await Promise.all([
       pagination ? query.skip(pagination.skip).limit(pagination.limit).lean() : query.lean(),
       pagination ? AmulSale.countDocuments(filter) : Promise.resolve(undefined),
@@ -875,22 +1230,47 @@ exports.getTodaySales = async (req, res) => {
             { $match: filter },
             { $group: {
               _id: null,
-              totalCents: { $sum: amountCents },
-              cashCents: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, amountCents, 0] } },
-              onlineCents: { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'card']] }, amountCents, 0] } },
-              discountCents: { $sum: { $round: [{ $multiply: ['$discountAmount', 100] }, 0] } },
-              productsSold: { $sum: { $sum: '$items.quantity' } }
+              totalCents: { $sum: activeAmountCents },
+              cashCents: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, activeAmountCents, 0] } },
+              onlineCents: { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'card']] }, activeAmountCents, 0] } },
+              discountCents: { $sum: { $cond: [
+                { $ne: ['$returnStatus', 'returned'] },
+                { $max: [
+                  0,
+                  { $subtract: [
+                    { $round: [{ $multiply: ['$discountAmount', 100] }, 0] },
+                    { $subtract: [returnedGrossCents, { $round: [{ $multiply: [{ $ifNull: ['$refundAmount', 0] }, 100] }, 0] }] }
+                  ] }
+                ] },
+                0
+              ] } },
+              productsSold: { $sum: { $cond: [
+                { $ne: ['$returnStatus', 'returned'] },
+                { $subtract: [{ $sum: '$items.quantity' }, returnedQuantity] },
+                0
+              ] } }
             } }
           ])
         : Promise.resolve(undefined)
     ]);
     const summary = sales.reduce((totals, sale) => {
-      totals.totalCents += Math.round(sale.totalAmount * 100);
-      totals.discountCents += Math.round(sale.discountAmount * 100);
-      totals.productsSold += sale.items.reduce((quantity, item) => quantity + item.quantity, 0);
-      if (sale.paymentMethod === 'cash') totals.cashCents += Math.round(sale.totalAmount * 100);
+      if (sale.returnStatus === 'returned') return totals;
+      const refundCents = Math.round((sale.refundAmount || 0) * 100);
+      const returnedItems = (sale.returns || []).flatMap(entry => entry.items);
+      const returnedQuantity = returnedItems.reduce((sum, item) => sum + item.quantity, 0);
+      const returnedGrossCents = returnedItems.reduce((sum, item) => sum + Math.round(item.lineTotal * 100), 0);
+      totals.totalCents += Math.round(sale.totalAmount * 100) - refundCents;
+      totals.discountCents += Math.max(
+        Math.round(sale.discountAmount * 100) - (returnedGrossCents - refundCents),
+        0
+      );
+      totals.productsSold += Math.max(
+        sale.items.reduce((quantity, item) => quantity + item.quantity, 0) - returnedQuantity,
+        0
+      );
+      if (sale.paymentMethod === 'cash') totals.cashCents += Math.round(sale.totalAmount * 100) - refundCents;
       if (sale.paymentMethod === 'upi' || sale.paymentMethod === 'card') {
-        totals.onlineCents += Math.round(sale.totalAmount * 100);
+        totals.onlineCents += Math.round(sale.totalAmount * 100) - refundCents;
       }
       return totals;
     }, { totalCents: 0, cashCents: 0, onlineCents: 0, discountCents: 0, productsSold: 0 });
@@ -940,7 +1320,8 @@ exports.getInventorySummary = async (req, res) => {
       if (movement._id.type === 'purchase' || movement._id.type === 'opening') {
         totals.purchasedQuantity = (totals.purchasedQuantity || 0) + movement.quantity;
       }
-      if (movement._id.type === 'sale') totals.soldQuantity = movement.quantity;
+      if (movement._id.type === 'sale') totals.soldQuantity += movement.quantity;
+      if (movement._id.type === 'return') totals.soldQuantity -= movement.quantity;
       totalsByProduct.set(id, totals);
     }
 
@@ -984,9 +1365,9 @@ exports.getMovements = async (req, res) => {
       }
     }
     if (req.query.type && req.query.type !== 'all') {
-      if (req.query.type === 'stock-in') filter.type = { $in: ['opening', 'purchase'] };
-      else if (['sale', 'adjustment'].includes(req.query.type)) filter.type = req.query.type;
-      else return res.status(400).json({ message: 'type must be all, stock-in, sale, or adjustment' });
+      if (req.query.type === 'stock-in') filter.type = { $in: ['opening', 'purchase', 'return'] };
+      else if (['sale', 'return', 'adjustment'].includes(req.query.type)) filter.type = req.query.type;
+      else return res.status(400).json({ message: 'type must be all, stock-in, sale, return, or adjustment' });
     }
     const query = AmulStockMovement.find(filter)
       .select('_id type direction reason productId productName barcode quantity unitCost createdAt')
@@ -1025,7 +1406,7 @@ exports.getTodayStockSummary = async (req, res) => {
         ? -movement.quantity
         : movement.quantity;
       totals.netChange += quantityChange;
-      if (movement.type === 'opening' || movement.type === 'purchase') {
+      if (movement.type === 'opening' || movement.type === 'purchase' || movement.type === 'return') {
         totals.quantityAddedToday += movement.quantity;
       }
       dailyTotals.set(productId, totals);
@@ -1064,7 +1445,7 @@ exports.getProductStockHistory = async (req, res) => {
       AmulProduct.findById(req.params.id).select('currentStock').lean(),
       AmulStockMovement.find({
         productId: req.params.id,
-        type: { $in: ['opening', 'purchase'] },
+        type: { $in: ['opening', 'purchase', 'return'] },
         ...range.query
       })
         .select('_id type direction productId productName barcode quantity unitCost createdAt')

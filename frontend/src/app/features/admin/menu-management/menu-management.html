@@ -9,24 +9,24 @@
     <mat-nav-list>
       <a mat-list-item routerLink="/admin/dashboard" routerLinkActive="active" (click)="closeSidenavIfMobile()">
         <mat-icon matListItemIcon>dashboard</mat-icon>
-        <span matListItemTitle>Dashboard</span>
+        <span matListItemTitle>{{ 'Dashboard' | translate }}</span>
       </a>
       <a mat-list-item routerLink="/admin/menu" routerLinkActive="active" (click)="closeSidenavIfMobile()">
         <mat-icon matListItemIcon>restaurant_menu</mat-icon>
-        <span matListItemTitle>Menu Management</span>
+        <span matListItemTitle>{{ 'Menu Management' | translate }}</span>
       </a>
       <a mat-list-item routerLink="/admin/sales" routerLinkActive="active" (click)="closeSidenavIfMobile()">
         <mat-icon matListItemIcon>assessment</mat-icon>
-        <span matListItemTitle>Sales Report</span>
+        <span matListItemTitle>{{ 'Sales Report' | translate }}</span>
       </a>
       <a mat-list-item routerLink="/admin/users" routerLinkActive="active" (click)="closeSidenavIfMobile()">
         <mat-icon matListItemIcon>people</mat-icon>
-        <span matListItemTitle>User Management</span>
+        <span matListItemTitle>{{ 'User Management' | translate }}</span>
       </a>
       <mat-divider></mat-divider>
       <a mat-list-item (click)="authService.logout()" class="logout-item">
         <mat-icon matListItemIcon>logout</mat-icon>
-        <span matListItemTitle>Logout</span>
+        <span matListItemTitle>{{ 'Logout' | translate }}</span>
       </a>
     </mat-nav-list>
   </mat-sidenav>
@@ -36,17 +36,17 @@
       <button mat-icon-button *ngIf="isMobile" (click)="toggleSidenav()" class="menu-btn">
         <mat-icon>menu</mat-icon>
       </button>
-      <span>Menu Management</span>
+      <span>{{ 'Menu Management' | translate }}</span>
       <span class="spacer"></span>
       <span class="user-name" *ngIf="!isMobile">{{ authService.getUser()?.name }}</span>
     </mat-toolbar>
 
     <div class="content">
       <div class="header-actions">
-        <span class="count-label" *ngIf="!loading">{{ totalItems }} items</span>
+        <span class="count-label" *ngIf="!loading">{{ totalItems }} {{ 'items' | translate }}</span>
         <button mat-raised-button color="primary" (click)="openDialog()">
           <mat-icon>add</mat-icon>
-          Add Item
+          {{ 'Add Item' | translate }}
         </button>
       </div>
 
@@ -59,50 +59,50 @@
         <mat-card-content>
           <table mat-table [dataSource]="menuItems" class="menu-table">
             <ng-container matColumnDef="image">
-              <th mat-header-cell *matHeaderCellDef>Image</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Image' | translate }}</th>
               <td mat-cell *matCellDef="let item">
                 <img *ngIf="item.image" class="menu-thumbnail" [src]="item.image" [alt]="item.name">
                 <mat-icon *ngIf="!item.image">restaurant</mat-icon>
               </td>
             </ng-container>
             <ng-container matColumnDef="name">
-              <th mat-header-cell *matHeaderCellDef>Name</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Name' | translate }}</th>
               <td mat-cell *matCellDef="let item">
                 <strong>{{ item.name }}</strong>
-                <small class="item-description">{{ item.description || 'No description' }}</small>
+                <small class="item-description">{{ item.description || ('No description' | translate) }}</small>
               </td>
             </ng-container>
             <ng-container matColumnDef="category">
-              <th mat-header-cell *matHeaderCellDef>Category</th>
-              <td mat-cell *matCellDef="let item">{{ item.category }}</td>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Category' | translate }}</th>
+              <td mat-cell *matCellDef="let item">{{ item.category | translate }}</td>
             </ng-container>
             <ng-container matColumnDef="price">
-              <th mat-header-cell *matHeaderCellDef>Price</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Price' | translate }}</th>
               <td mat-cell *matCellDef="let item">
                 <span [class.discounted-original]="item.discountPrice">{{ item.price | currency:'INR':'symbol':'1.2-2' }}</span>
               </td>
             </ng-container>
             <ng-container matColumnDef="discountPrice">
-              <th mat-header-cell *matHeaderCellDef>Discount Price</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Discount Price' | translate }}</th>
               <td mat-cell *matCellDef="let item">
                 {{ item.discountPrice ? (item.discountPrice | currency:'INR':'symbol':'1.2-2') : '—' }}
               </td>
             </ng-container>
             <ng-container matColumnDef="available">
-              <th mat-header-cell *matHeaderCellDef>Status</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Status' | translate }}</th>
               <td mat-cell *matCellDef="let item">
                 <span [class]="'status-badge ' + (item.available ? 'available' : 'unavailable')">
-                  {{ item.available ? 'Available' : 'Unavailable' }}
+                  {{ (item.available ? 'Available' : 'Unavailable') | translate }}
                 </span>
               </td>
             </ng-container>
             <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef>Actions</th>
+              <th mat-header-cell *matHeaderCellDef>{{ 'Actions' | translate }}</th>
               <td mat-cell *matCellDef="let item">
-                <button mat-icon-button color="primary" (click)="openDialog(item)" matTooltip="Edit">
+                <button mat-icon-button color="primary" (click)="openDialog(item)" [attr.title]="'Edit' | translate">
                   <mat-icon>edit</mat-icon>
                 </button>
-                <button mat-icon-button color="warn" (click)="deleteItem(item._id!)" matTooltip="Delete">
+                <button mat-icon-button color="warn" (click)="deleteItem(item._id!)" [attr.title]="'Delete' | translate">
                   <mat-icon>delete</mat-icon>
                 </button>
               </td>
@@ -121,8 +121,8 @@
               <div class="item-info">
                 <img *ngIf="item.image" class="menu-thumbnail" [src]="item.image" [alt]="item.name">
                 <span class="item-name">{{ item.name }}</span>
-                <span class="item-category">{{ item.category }}</span>
-                <span class="item-description">{{ item.description || 'No description' }}</span>
+                <span class="item-category">{{ item.category | translate }}</span>
+                <span class="item-description">{{ item.description || ('No description' | translate) }}</span>
               </div>
               <app-pagination-controls *ngIf="!loading" [page]="page" [pageSize]="pageSize"
                 [totalItems]="totalItems" (pageChange)="onPageChange($event)"></app-pagination-controls>
@@ -132,16 +132,16 @@
                 </span>
                 <span *ngIf="item.discountPrice" class="discount-price">₹{{ item.discountPrice.toFixed(2) }}</span>
                 <span [class]="'status-badge ' + (item.available ? 'available' : 'unavailable')">
-                  {{ item.available ? 'Available' : 'Unavailable' }}
+                  {{ (item.available ? 'Available' : 'Unavailable') | translate }}
                 </span>
               </div>
             </div>
             <div class="item-actions">
               <button mat-stroked-button (click)="openDialog(item)">
-                <mat-icon>edit</mat-icon> Edit
+                <mat-icon>edit</mat-icon> {{ 'Edit' | translate }}
               </button>
               <button mat-stroked-button color="warn" (click)="deleteItem(item._id!)">
-                <mat-icon>delete</mat-icon> Delete
+                <mat-icon>delete</mat-icon> {{ 'Delete' | translate }}
               </button>
             </div>
           </mat-card-content>
@@ -149,7 +149,7 @@
 
         <div *ngIf="menuItems.length === 0" class="empty-state">
           <mat-icon>restaurant_menu</mat-icon>
-          <p>No menu items yet. Add one!</p>
+          <p>{{ 'No menu items yet. Add one!' | translate }}</p>
         </div>
       </div>
     </div>

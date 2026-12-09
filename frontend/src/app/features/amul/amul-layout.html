@@ -1,51 +1,54 @@
 <div class="amul-app">
   <header class="amul-header">
-    <a class="amul-brand" routerLink="/amul/manager" aria-label="Happiness Garden dashboard">
+    <a class="amul-brand" routerLink="/amul/manager" [attr.aria-label]="'Happiness Garden dashboard' | translate">
       <span class="amul-brand-mark">AR</span>
-      <span><strong>Happiness Garden</strong><small>POS & Inventory</small></span>
+      <span><strong>Happiness Garden</strong><small>{{ 'POS & Inventory' | translate }}</small></span>
     </a>
     <div class="amul-header-user">
       <span class="amul-user-avatar">{{ authService.getUser()?.name?.slice(0, 1) || 'U' }}</span>
       <span class="amul-user-name">{{ authService.getUser()?.name }}</span>
-      <a *ngIf="authService.canAccessUnit('cafe')" class="amul-switch-unit" routerLink="/pos/billing">Cafe POS</a>
-      <button type="button" (click)="authService.logout()">Logout</button>
+      <a *ngIf="authService.canAccessUnit('cafe')" class="amul-switch-unit" routerLink="/pos/billing">{{ 'Cafe POS' | translate }}</a>
+      <button type="button" (click)="authService.logout()">{{ 'Logout' | translate }}</button>
     </div>
   </header>
   <app-sync-status></app-sync-status>
   <div class="amul-workspace">
     <aside class="amul-sidebar">
-      <span class="amul-sidebar-label">WORKSPACE</span>
-      <nav class="amul-nav" aria-label="Amul POS navigation">
+      <span class="amul-sidebar-label">{{ 'WORKSPACE' | translate }}</span>
+      <nav class="amul-nav" [attr.aria-label]="'Amul POS navigation' | translate">
         <a *ngIf="authService.canManageAmul()" routerLink="/amul/manager" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
-          <span class="material-icons" aria-hidden="true">space_dashboard</span>Dashboard
+          <span class="material-icons" aria-hidden="true">space_dashboard</span>{{ 'Dashboard' | translate }}
         </a>
         <a routerLink="/amul/billing" routerLinkActive="active">
-          <span class="material-icons" aria-hidden="true">point_of_sale</span>POS / Billing
+          <span class="material-icons" aria-hidden="true">point_of_sale</span>{{ 'POS / Billing' | translate }}
         </a>
-        <span class="amul-sidebar-label section">CATALOGUE</span>
+        <span class="amul-sidebar-label section">{{ 'CATALOGUE' | translate }}</span>
         <a routerLink="/amul/products" routerLinkActive="active">
-          <span class="material-icons" aria-hidden="true">inventory_2</span>Products
+          <span class="material-icons" aria-hidden="true">inventory_2</span>{{ 'Products' | translate }}
         </a>
         <ng-container *ngIf="authService.canManageAmul()">
-          <span class="amul-sidebar-label section">MANAGEMENT</span>
-          <a routerLink="/amul/inventory" routerLinkActive="active">
-            <span class="material-icons" aria-hidden="true">warehouse</span>Inventory / Stock
-          </a>
+          <span class="amul-sidebar-label section">{{ 'MANAGEMENT' | translate }}</span>
+          <!-- <a routerLink="/amul/inventory" routerLinkActive="active">
+            <span class="material-icons" aria-hidden="true">warehouse</span>{{ 'Inventory / Stock' | translate }}
+          </a> -->
           <a routerLink="/amul/reports" routerLinkActive="active">
-            <span class="material-icons" aria-hidden="true">query_stats</span>Sales Reports
+            <span class="material-icons" aria-hidden="true">query_stats</span>{{ 'Sales Reports' | translate }}
           </a>
         </ng-container>
-        <span class="amul-sidebar-label section">ACTIVITY</span>
+        <span class="amul-sidebar-label section">{{ 'ACTIVITY' | translate }}</span>
         <a routerLink="/amul/today-sales" routerLinkActive="active">
-          <span class="material-icons" aria-hidden="true">receipt_long</span>Today's Bills
+          <span class="material-icons" aria-hidden="true">receipt_long</span>{{ "Today's Bills" | translate }}
+        </a>
+        <a routerLink="/amul/returns" routerLinkActive="active">
+          <span class="material-icons" aria-hidden="true">assignment_return</span>{{ 'Returns' | translate }}
         </a>
         <a routerLink="/amul/scanner-test" routerLinkActive="active">
-          <span class="material-icons" aria-hidden="true">qr_code_scanner</span>Scanner Test
+          <span class="material-icons" aria-hidden="true">qr_code_scanner</span>{{ 'Scanner Test' | translate }}
         </a>
       </nav>
       <div class="amul-sidebar-footer">
         <span class="amul-status-dot"></span>
-        Inventory is live
+        {{ 'Inventory is live' | translate }}
       </div>
     </aside>
     <main class="amul-content">

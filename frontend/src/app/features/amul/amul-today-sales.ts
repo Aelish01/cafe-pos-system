@@ -5,11 +5,12 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth';
 import { AmulTodaySummary, AmulService } from '../../core/services/amul';
 import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../core/services/language';
 
 @Component({
   selector: 'app-amul-today-sales',
   standalone: true,
-  imports: [CommonModule, RouterLink, MatSnackBarModule, PaginationControls],
+  imports: [CommonModule, RouterLink, MatSnackBarModule, PaginationControls, TranslatePipe],
   templateUrl: './amul-today-sales.html'
 })
 export class AmulTodaySales implements OnInit {

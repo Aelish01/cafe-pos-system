@@ -16,6 +16,7 @@ import { CartService } from '../../../core/services/cart';
 import { AuthService } from '../../../core/services/auth';
 import { SyncStatus } from '../../../shared/sync-status/sync-status';
 import { PageChange, PaginationControls } from '../../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../../core/services/language';
 
 @Component({
   selector: 'app-bills-list',
@@ -35,7 +36,8 @@ import { PageChange, PaginationControls } from '../../../shared/pagination-contr
     MatSnackBarModule,
     DatePipe,
     SyncStatus,
-    PaginationControls
+    PaginationControls,
+    TranslatePipe
   ],
   templateUrl: './bills-list.html',
   styleUrl: './bills-list.scss'

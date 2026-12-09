@@ -1,88 +1,88 @@
 <div class="amul-page-heading">
   <div>
-    <span class="amul-eyebrow">Happiness Garden · OVERVIEW</span>
-    <h1>Dashboard</h1>
-    <p>Today's business at a glance, with stock actions and product-level movement totals.</p>
+    <span class="amul-eyebrow">{{ 'Happiness Garden · OVERVIEW' | translate }}</span>
+    <h1>{{ 'Dashboard' | translate }}</h1>
+    <p>{{ "Today's business at a glance, with stock actions and product-level movement totals." | translate }}</p>
   </div>
   <div class="amul-actions">
-    <a class="amul-button secondary" routerLink="/amul/products">Manage products</a>
-    <a class="amul-button" routerLink="/amul/billing">Open POS / Billing</a>
+    <a class="amul-button secondary" routerLink="/amul/products">{{ 'Manage products' | translate }}</a>
+    <a class="amul-button" routerLink="/amul/billing">{{ 'Open POS / Billing' | translate }}</a>
   </div>
 </div>
 
 <div class="amul-grid stats">
   <article class="amul-card amul-stat">
-    <p class="label">Total products</p>
+    <p class="label">{{ 'Total products' | translate }}</p>
     <p class="value">{{ totalProducts }}</p>
-    <p class="hint">Active products in catalogue</p>
+    <p class="hint">{{ 'Active products in catalogue' | translate }}</p>
   </article>
   <article class="amul-card amul-stat">
-    <p class="label">Available stock</p>
+    <p class="label">{{ 'Available stock' | translate }}</p>
     <p class="value">{{ totalStock }}</p>
-    <p class="hint">Units currently on hand</p>
+    <p class="hint">{{ 'Units currently on hand' | translate }}</p>
   </article>
   <article class="amul-card amul-stat">
-    <p class="label">Today's sales</p>
+    <p class="label">{{ "Today's sales" | translate }}</p>
     <p class="value">₹{{ (today?.totalSales || 0).toFixed(2) }}</p>
-    <p class="hint">{{ today?.totalBills || 0 }} bills completed</p>
+    <p class="hint">{{ today?.totalBills || 0 }} {{ 'bills completed' | translate }}</p>
   </article>
   <article class="amul-card amul-stat">
-    <p class="label">Today's sold quantity</p>
+    <p class="label">{{ "Today's sold quantity" | translate }}</p>
     <p class="value">{{ today?.productsSold || 0 }}</p>
-    <p class="hint">Units sold across all Amul bills</p>
+    <p class="hint">{{ 'Units sold across all Amul bills' | translate }}</p>
   </article>
   <article class="amul-card amul-stat" [class.amul-stat-warning]="reorderCount > 0">
-    <p class="label">Low stock products</p>
+    <p class="label">{{ 'Low stock products' | translate }}</p>
     <p class="value">{{ reorderCount }}</p>
-    <p class="hint">Available stock at or below minimum</p>
+    <p class="hint">{{ 'Available stock at or below minimum' | translate }}</p>
   </article>
   <article class="amul-card amul-stat" [class.amul-stat-warning]="outOfStockCount > 0">
-    <p class="label">Out of stock</p>
+    <p class="label">{{ 'Out of stock' | translate }}</p>
     <p class="value">{{ outOfStockCount }}</p>
-    <p class="hint">Active products with no available units</p>
+    <p class="hint">{{ 'Active products with no available units' | translate }}</p>
   </article>
 </div>
 
 <div class="amul-overview-strip">
-  <span><strong>{{ totalReceived }}</strong> units received historically</span>
-  <span><strong>{{ totalSold }}</strong> units sold in recorded movements</span>
-  <span><strong>{{ reorderUnits }}</strong> units suggested to reorder</span>
-  <a routerLink="/amul/inventory">View complete stock history <span aria-hidden="true">→</span></a>
+  <span><strong>{{ totalReceived }}</strong> {{ 'units received historically' | translate }}</span>
+  <span><strong>{{ totalSold }}</strong> {{ 'units sold in recorded movements' | translate }}</span>
+  <span><strong>{{ reorderUnits }}</strong> {{ 'units suggested to reorder' | translate }}</span>
+  <a routerLink="/amul/inventory">{{ 'View complete stock history' | translate }} <span aria-hidden="true">→</span></a>
 </div>
 
 <div class="amul-manager-grid">
   <section class="amul-panel amul-receive-panel">
     <div class="amul-section-heading">
       <div>
-        <h2>Add received stock</h2>
-        <p>Record the quantity received to update inventory and purchase history.</p>
+        <h2>{{ 'Add received stock' | translate }}</h2>
+        <p>{{ 'Record the quantity received to update inventory and purchase history.' | translate }}</p>
       </div>
       <span class="material-icons amul-panel-heading-icon" aria-hidden="true">add_box</span>
     </div>
     <form [formGroup]="purchaseForm" (ngSubmit)="receiveStock()">
       <div class="amul-form-grid">
         <label class="amul-field wide">
-          Product
+          {{ 'Product' | translate }}
           <select formControlName="productId" (change)="selectProduct()">
-            <option value="" disabled>Select the received product</option>
+            <option value="" disabled>{{ 'Select the received product' | translate }}</option>
             <option *ngFor="let product of inventory" [value]="product.productId" [disabled]="!product.isActive">
-              {{ product.name }} · currently {{ product.currentStock }} in stock
+              {{ product.name }} · {{ 'currently' | translate }} {{ product.currentStock }} {{ 'in stock' | translate }}
             </option>
           </select>
         </label>
         <label class="amul-field">
-          Quantity received
-          <input type="number" formControlName="quantity" min="1" step="1" placeholder="e.g. 24">
+          {{ 'Quantity received' | translate }}
+          <input type="number" formControlName="quantity" min="1" step="1" [placeholder]="'e.g. 24' | translate">
         </label>
         <label class="amul-field">
-          Purchase price per unit (₹)
-          <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" placeholder="e.g. 25.00">
+          {{ 'Purchase price per unit (₹)' | translate }}
+          <input type="number" formControlName="purchasePrice" min="0.01" step="0.01" [placeholder]="'e.g. 25.00' | translate">
         </label>
       </div>
       <button type="submit" class="amul-button amul-manager-submit"
         [disabled]="purchaseForm.invalid || saving || inventory.length === 0">
         <span class="material-icons" aria-hidden="true">inventory</span>
-        {{ saving ? 'Updating stock...' : 'Add quantity to stock' }}
+        {{ (saving ? 'Updating stock...' : 'Add quantity to stock') | translate }}
       </button>
     </form>
   </section>
@@ -90,10 +90,10 @@
   <section class="amul-panel amul-reorder-note">
     <span class="material-icons" aria-hidden="true">lightbulb</span>
     <div>
-      <h2>How reorder quantity is calculated</h2>
-      <p>Suggested quantity tops each active product back up to its configured minimum stock:</p>
-      <strong>Suggested order = minimum stock − current stock</strong>
-      <p>Set a product's minimum stock in <a routerLink="/amul/products">Product Management</a>. Adjust the suggestion to account for supplier lead time or expected demand.</p>
+      <h2>{{ 'How reorder quantity is calculated' | translate }}</h2>
+      <p>{{ 'Suggested quantity tops each active product back up to its configured minimum stock:' | translate }}</p>
+      <strong>{{ 'Suggested order = minimum stock − current stock' | translate }}</strong>
+      <p>{{ "Set a product's minimum stock in" | translate }} <a routerLink="/amul/products">{{ 'Product Management' | translate }}</a>{{ '. Adjust the suggestion to account for supplier lead time or expected demand.' | translate }}</p>
     </div>
   </section>
 </div>
@@ -101,28 +101,28 @@
 <section class="amul-panel amul-manager-table-panel">
   <div class="amul-section-heading">
     <div>
-      <h2>Product stock and movement totals</h2>
-      <p>Received and sold quantities are calculated from recorded stock movements.</p>
+      <h2>{{ 'Product stock and movement totals' | translate }}</h2>
+      <p>{{ 'Received and sold quantities are calculated from recorded stock movements.' | translate }}</p>
     </div>
     <button type="button" class="amul-button secondary" (click)="loadInventory()" [disabled]="loading">
-      {{ loading ? 'Refreshing...' : 'Refresh' }}
+      {{ (loading ? 'Refreshing...' : 'Refresh') | translate }}
     </button>
   </div>
 
-  <div *ngIf="loading" class="amul-empty">Loading product totals...</div>
+  <div *ngIf="loading" class="amul-empty">{{ 'Loading product totals...' | translate }}</div>
   <div *ngIf="!loading && inventory.length === 0" class="amul-empty">
-    No Amul products yet. Register products to start tracking stock.
+    {{ 'No Amul products yet. Register products to start tracking stock.' | translate }}
   </div>
   <div class="amul-table-wrap" *ngIf="inventoryPageItems.length">
     <table class="amul-table">
       <thead>
         <tr>
-          <th>Product</th>
-          <th>Received</th>
-          <th>Sold</th>
-          <th>In stock</th>
-          <th>Minimum</th>
-          <th>Order next</th>
+          <th>{{ 'Product' | translate }}</th>
+          <th>{{ 'Received' | translate }}</th>
+          <th>{{ 'Sold' | translate }}</th>
+          <th>{{ 'In stock' | translate }}</th>
+          <th>{{ 'Minimum' | translate }}</th>
+          <th>{{ 'Order next' | translate }}</th>
         </tr>
       </thead>
       <tbody>
@@ -130,7 +130,7 @@
           <td>
             <strong>{{ product.name }}</strong>
             <div class="amul-muted">{{ product.barcode }} · {{ product.category }}</div>
-            <span *ngIf="!product.isActive" class="amul-badge danger">Inactive</span>
+            <span *ngIf="!product.isActive" class="amul-badge danger">{{ 'Inactive' | translate }}</span>
           </td>
           <td>{{ product.purchasedQuantity }}</td>
           <td>{{ product.soldQuantity }}</td>

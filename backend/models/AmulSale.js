@@ -20,6 +20,29 @@ const saleSchema = new mongoose.Schema({
   paymentStatus: { type: String, enum: ['paid'], default: 'paid', immutable: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
   createdByName: { type: String, immutable: true },
+  returnStatus: { type: String, enum: ['active', 'partial', 'returned'], default: 'active' },
+  returnedAt: { type: Date, default: null },
+  returnedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  returnedByName: { type: String, default: '' },
+  refundAmount: { type: Number, min: 0, default: 0 },
+  refundCost: { type: Number, min: 0, default: 0 },
+  returns: [{
+    returnInvoiceNumber: { type: String, required: true },
+    returnedAt: { type: Date, required: true },
+    returnedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    returnedByName: { type: String, default: '' },
+    refundAmount: { type: Number, min: 0, required: true },
+    returnCost: { type: Number, min: 0, required: true },
+    items: [{
+      productId: { type: mongoose.Schema.Types.ObjectId, ref: 'AmulProduct', required: true },
+      name: { type: String, required: true },
+      barcode: { type: String, default: '' },
+      quantity: { type: Number, min: 1, required: true },
+      unitPrice: { type: Number, min: 0, required: true },
+      purchasePrice: { type: Number, min: 0, required: true },
+      lineTotal: { type: Number, min: 0, required: true }
+    }]
+  }],
   createdAt: { type: Date, default: Date.now, immutable: true, index: true }
 }, { versionKey: false });
 

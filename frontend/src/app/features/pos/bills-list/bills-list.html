@@ -8,15 +8,15 @@
     <nav class="pos-nav">
       <a mat-button routerLink="/pos/billing" routerLinkActive="nav-active">
         <mat-icon>point_of_sale</mat-icon>
-        <span>New Bill</span>
+        <span>{{ 'New Bill' | translate }}</span>
       </a>
       <a mat-button routerLink="/pos/bills" routerLinkActive="nav-active">
         <mat-icon>receipt_long</mat-icon>
-        <span>Today's Bills</span>
+        <span>{{ "Today's Bills" | translate }}</span>
       </a>
       <a *ngIf="authService.canAccessUnit('amul')" mat-button routerLink="/amul/billing">
         <mat-icon>storefront</mat-icon>
-        <span>Amul POS</span>
+        <span>{{ 'Amul POS' | translate }}</span>
       </a>
     </nav>
 
@@ -24,14 +24,14 @@
       mat-icon-button
       class="cart-header-toggle"
       routerLink="/pos/cart"
-      [attr.aria-label]="'Cart, ' + cartService.itemCount + ' items'">
+      [attr.aria-label]="('Cart, ' + cartService.itemCount + ' items') | translate">
       <mat-icon>shopping_cart</mat-icon>
       <span *ngIf="cartService.itemCount > 0" class="cart-count">{{ cartService.itemCount }}</span>
     </a>
 
     <span class="spacer"></span>
     <span class="seller-name">{{ authService.getUser()?.name }}</span>
-    <button mat-icon-button (click)="authService.logout()" matTooltip="Logout" aria-label="Logout">
+    <button mat-icon-button (click)="authService.logout()" [matTooltip]="'Logout' | translate" [attr.aria-label]="'Logout' | translate">
       <mat-icon>logout</mat-icon>
     </button>
   </mat-toolbar>
@@ -46,25 +46,25 @@
       </div>
       <div class="summary-stats">
         <div class="stat">
-          <span class="stat-label">Total Bills</span>
+          <span class="stat-label">{{ 'Total Bills' | translate }}</span>
           <span class="stat-value">{{ totalItems }}</span>
         </div>
         <div class="stat-divider"></div>
         <div class="stat">
-          <span class="stat-label">Total Sales</span>
+          <span class="stat-label">{{ 'Total Sales' | translate }}</span>
           <span class="stat-value accent">₹{{ totalSales.toFixed(2) }}</span>
         </div>
         <div class="stat-divider"></div>
         <div class="stat">
-          <span class="stat-label">Cash Bills</span>
+          <span class="stat-label">{{ 'Cash Bills' | translate }}</span>
           <span class="stat-value">{{ cashBillCount }}</span>
         </div>
         <div class="stat-divider"></div>
         <div class="stat">
-          <span class="stat-label">Online Bills</span>
+          <span class="stat-label">{{ 'Online Bills' | translate }}</span>
           <span class="stat-value">{{ onlineBillCount }}</span>
         </div>
-        <button mat-icon-button (click)="loadBills()" matTooltip="Refresh" aria-label="Refresh bills">
+        <button mat-icon-button (click)="loadBills()" [matTooltip]="'Refresh' | translate" [attr.aria-label]="'Refresh' | translate">
           <mat-icon>refresh</mat-icon>
         </button>
       </div>
@@ -73,17 +73,17 @@
     <!-- Loading State -->
     <div *ngIf="isLoading" class="loading-state">
       <mat-spinner diameter="48"></mat-spinner>
-      <p>Loading today's bills...</p>
+      <p>{{ "Loading today's bills..." | translate }}</p>
     </div>
 
     <!-- Empty State -->
     <div *ngIf="!isLoading && bills.length === 0" class="empty-state">
       <mat-icon>receipt_long</mat-icon>
-      <h3>No bills yet today</h3>
-      <p>Bills generated today will appear here.</p>
+      <h3>{{ 'No bills yet today' | translate }}</h3>
+      <p>{{ 'Bills generated today will appear here.' | translate }}</p>
       <a mat-raised-button color="primary" routerLink="/pos/billing">
         <mat-icon>point_of_sale</mat-icon>
-        Create First Bill
+        {{ 'Create First Bill' | translate }}
       </a>
     </div>
 
@@ -95,13 +95,13 @@
             <mat-panel-title class="panel-title">
               <span class="bill-number">#{{ totalItems - ((page - 1) * pageSize + i) }}</span>
               <span class="bill-time">{{ bill.createdAt | date:'h:mm a' : '+0530' }}</span>
-              <mat-chip class="payment-chip">{{ bill.paymentMethod === 'online' ? 'Online' : bill.paymentMethod === 'cash' ? 'Cash' : 'Not recorded' }}</mat-chip>
+              <mat-chip class="payment-chip">{{ (bill.paymentMethod === 'online' ? 'Online' : bill.paymentMethod === 'cash' ? 'Cash' : 'Not recorded') | translate }}</mat-chip>
               <mat-chip *ngIf="bill.syncState && bill.syncState !== 'synced'" class="payment-chip">
-                {{ bill.syncState === 'needsReview' ? 'Needs review' : 'Sync pending' }}
+                {{ (bill.syncState === 'needsReview' ? 'Needs review' : 'Sync pending') | translate }}
               </mat-chip>
             </mat-panel-title>
             <mat-panel-description class="panel-desc">
-              <mat-chip class="items-chip">{{ bill.items.length }} item{{ bill.items.length !== 1 ? 's' : '' }}</mat-chip>
+              <mat-chip class="items-chip">{{ bill.items.length }} {{ 'items' | translate }}</mat-chip>
               <span class="bill-total">₹{{ bill.totalAmount.toFixed(2) }}</span>
             </mat-panel-description>
           </mat-expansion-panel-header>
@@ -112,11 +112,11 @@
               <table class="items-table">
                 <thead>
                   <tr>
-                    <th>Image</th>
-                    <th>Item</th>
-                    <th class="center">Qty</th>
-                    <th class="right">Unit Price</th>
-                    <th class="right">Amount</th>
+                    <th>{{ 'Image' | translate }}</th>
+                    <th>{{ 'Item' | translate }}</th>
+                    <th class="center">{{ 'Qty' | translate }}</th>
+                    <th class="right">{{ 'Unit Price' | translate }}</th>
+                    <th class="right">{{ 'Amount' | translate }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -132,7 +132,7 @@
                 </tbody>
                 <tfoot>
                   <tr class="total-row">
-                    <td colspan="4">Total</td>
+                    <td colspan="4">{{ 'Total' | translate }}</td>
                     <td class="right">₹{{ bill.totalAmount.toFixed(2) }}</td>
                   </tr>
                 </tfoot>
@@ -145,11 +145,11 @@
                 </span>
                 <span class="payment-method">
                   <mat-icon>{{ bill.paymentMethod === 'online' ? 'account_balance' : 'payments' }}</mat-icon>
-                  Payment: {{ bill.paymentMethod === 'online' ? 'Online' : bill.paymentMethod === 'cash' ? 'Cash' : 'Not recorded' }}
+                  {{ 'Payment' | translate }}: {{ (bill.paymentMethod === 'online' ? 'Online' : bill.paymentMethod === 'cash' ? 'Cash' : 'Not recorded') | translate }}
                 </span>
                 <button mat-stroked-button (click)="reprintBill(bill)">
                   <mat-icon>print</mat-icon>
-                  Reprint
+                  {{ 'Reprint' | translate }}
                 </button>
               </div>
             </div>

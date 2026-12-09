@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { TranslatePipe } from '../../core/services/language';
 
 export interface PageChange {
   page: number;
@@ -9,7 +10,7 @@ export interface PageChange {
 @Component({
   selector: 'app-pagination-controls',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslatePipe],
   templateUrl: './pagination-controls.html',
   styleUrl: './pagination-controls.scss'
 })

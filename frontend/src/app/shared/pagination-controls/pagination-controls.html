@@ -1,14 +1,14 @@
-<nav class="pagination-controls" aria-label="Table pagination" *ngIf="totalItems">
-  <span class="pagination-range">{{ startItem }}–{{ endItem }} of {{ totalItems }}</span>
+<nav class="pagination-controls" [attr.aria-label]="'Table pagination' | translate" *ngIf="totalItems">
+  <span class="pagination-range">{{ startItem }}–{{ endItem }} {{ 'of' | translate }} {{ totalItems }}</span>
   <label>
-    Rows
-    <select [value]="pageSize" (change)="changePageSize($any($event.target).value)" aria-label="Rows per page">
+    {{ 'Rows' | translate }}
+    <select [value]="pageSize" (change)="changePageSize($any($event.target).value)" [attr.aria-label]="'Rows per page' | translate">
       <option value="10">10</option>
       <option value="25">25</option>
       <option value="50">50</option>
     </select>
   </label>
-  <button type="button" class="pagination-button" (click)="moveTo(page - 1)" [disabled]="page <= 1" aria-label="Previous page">‹</button>
-  <span class="pagination-page">Page {{ page }} of {{ totalPages }}</span>
-  <button type="button" class="pagination-button" (click)="moveTo(page + 1)" [disabled]="page >= totalPages" aria-label="Next page">›</button>
+  <button type="button" class="pagination-button" (click)="moveTo(page - 1)" [disabled]="page <= 1" [attr.aria-label]="'Previous page' | translate">‹</button>
+  <span class="pagination-page">{{ 'Page' | translate }} {{ page }} {{ 'of' | translate }} {{ totalPages }}</span>
+  <button type="button" class="pagination-button" (click)="moveTo(page + 1)" [disabled]="page >= totalPages" [attr.aria-label]="'Next page' | translate">›</button>
 </nav>

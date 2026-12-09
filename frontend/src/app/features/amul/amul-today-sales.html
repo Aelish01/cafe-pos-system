@@ -1,72 +1,72 @@
 <div class="amul-page-heading">
   <div>
-    <h1>Today's Sales</h1>
-    <p>Daily Amul billing summary and completed invoices · {{ summary?.date || 'Loading date...' }}</p>
+    <h1>{{ "Today's Sales" | translate }}</h1>
+    <p>{{ 'Daily Amul billing summary and completed invoices' | translate }} · {{ summary?.date || ('Loading date...' | translate) }}</p>
   </div>
   <div class="amul-actions">
     <button type="button" class="amul-button secondary" (click)="loadSales()" [disabled]="loading">
-      {{ loading ? 'Refreshing...' : 'Refresh' }}
+      {{ (loading ? 'Refreshing...' : 'Refresh') | translate }}
     </button>
-    <a class="amul-button" routerLink="/amul/billing">Go to billing</a>
+    <a class="amul-button" routerLink="/amul/billing">{{ 'Go to billing' | translate }}</a>
   </div>
 </div>
 
-<div *ngIf="loading && !summary" class="amul-empty">Loading today's sales...</div>
+<div *ngIf="loading && !summary" class="amul-empty">{{ "Loading today's sales..." | translate }}</div>
 <ng-container *ngIf="summary">
   <div class="amul-grid stats amul-today-summary">
     <article class="amul-card amul-stat">
-      <p class="label">Total sales</p>
+      <p class="label">{{ 'Total sales' | translate }}</p>
       <p class="value">₹{{ summary.totalSales.toFixed(2) }}</p>
-      <p class="hint">Net sales after discounts</p>
+      <p class="hint">{{ 'Net sales after discounts' | translate }}</p>
     </article>
     <article class="amul-card amul-stat">
-      <p class="label">Cash payments</p>
+      <p class="label">{{ 'Cash payments' | translate }}</p>
       <p class="value">₹{{ summary.cashSales.toFixed(2) }}</p>
-      <p class="hint">Total collected as cash today</p>
+      <p class="hint">{{ 'Total collected as cash today' | translate }}</p>
     </article>
     <article class="amul-card amul-stat">
-      <p class="label">Online payments</p>
+      <p class="label">{{ 'Online payments' | translate }}</p>
       <p class="value">₹{{ summary.onlineSales.toFixed(2) }}</p>
-      <p class="hint">UPI + card payments today</p>
+      <p class="hint">{{ 'UPI + card payments today' | translate }}</p>
     </article>
     <article class="amul-card amul-stat">
-      <p class="label">Discount given</p>
+      <p class="label">{{ 'Discount given' | translate }}</p>
       <p class="value">₹{{ totalDiscount.toFixed(2) }}</p>
-      <p class="hint">Total discounts across today's bills</p>
+      <p class="hint">{{ "Total discounts across today's bills" | translate }}</p>
     </article>
     <article class="amul-card amul-stat">
-      <p class="label">Bills completed</p>
+      <p class="label">{{ 'Bills completed' | translate }}</p>
       <p class="value">{{ summary.totalBills }}</p>
-      <p class="hint">Invoices issued today</p>
+      <p class="hint">{{ 'Invoices issued today' | translate }}</p>
     </article>
     <article class="amul-card amul-stat">
-      <p class="label">Products sold</p>
+      <p class="label">{{ 'Products sold' | translate }}</p>
       <p class="value">{{ summary.productsSold }}</p>
-      <p class="hint">Total units sold today</p>
+      <p class="hint">{{ 'Total units sold today' | translate }}</p>
     </article>
   </div>
 
   <section class="amul-panel">
     <div class="amul-page-heading">
       <div>
-        <h2>Today's invoices</h2>
+        <h2>{{ "Today's invoices" | translate }}</h2>
         <p>{{ totalItems }} bill{{ totalItems === 1 ? '' : 's' }} · {{ summary.date }}</p>
       </div>
     </div>
     <div *ngIf="summary.sales.length === 0" class="amul-empty">
-      No Amul sales recorded today. Completed bills will appear here.
+      {{ 'No Amul sales recorded today. Completed bills will appear here.' | translate }}
     </div>
     <div class="amul-table-wrap" *ngIf="summary.sales.length">
       <table class="amul-table">
         <thead>
           <tr>
-            <th>Invoice</th>
-            <th>Time</th>
-            <th>Items</th>
-            <th>Payment</th>
-            <th class="right">Discount</th>
-            <th>Status</th>
-            <th class="right">Total</th>
+            <th>{{ 'Invoice' | translate }}</th>
+            <th>{{ 'Time' | translate }}</th>
+            <th>{{ 'Items' | translate }}</th>
+            <th>{{ 'Payment' | translate }}</th>
+            <th class="right">{{ 'Discount' | translate }}</th>
+            <th>{{ 'Status' | translate }}</th>
+            <th class="right">{{ 'Total' | translate }}</th>
           </tr>
         </thead>
         <tbody>
@@ -76,7 +76,7 @@
               <div *ngIf="canManageAmul" class="amul-invoice-action">
                 <button type="button" class="amul-button danger" (click)="deleteBill(sale)"
                   [disabled]="sale.syncState && sale.syncState !== 'synced'">
-                  {{ sale.syncState && sale.syncState !== 'synced' ? 'Sync before delete' : 'Delete bill' }}
+                  {{ (sale.syncState && sale.syncState !== 'synced' ? 'Sync before delete' : 'Delete bill') | translate }}
                 </button>
               </div>
             </td>
@@ -86,14 +86,14 @@
                 {{ item.name }} × {{ item.quantity }}{{ last ? '' : ', ' }}
               </span>
             </td>
-            <td>{{ sale.paymentMethod | uppercase }}</td>
+            <td>{{ sale.paymentMethod | uppercase | translate }}</td>
             <td class="right">₹{{ sale.discountAmount.toFixed(2) }}</td>
             <td>
               <span class="amul-badge warning" *ngIf="sale.syncState && sale.syncState !== 'synced'">
-                {{ sale.syncState === 'needsReview' ? 'Manager review' : 'Sync pending' }}
+                {{ (sale.syncState === 'needsReview' ? 'Manager review' : 'Sync pending') | translate }}
               </span>
               <span class="amul-badge" *ngIf="!sale.syncState || sale.syncState === 'synced'">
-                {{ sale.paymentStatus | titlecase }}
+                {{ sale.paymentStatus | titlecase | translate }}
               </span>
             </td>
             <td class="right"><strong>₹{{ sale.totalAmount.toFixed(2) }}</strong></td>

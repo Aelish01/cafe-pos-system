@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cafe-pos-app-shell-v1';
+const CACHE_NAME = 'cafe-pos-app-shell-v2';
 const API_PREFIX = '/api/';
 
 self.addEventListener('install', event => {

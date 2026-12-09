@@ -8,15 +8,15 @@
     <nav class="pos-nav">
       <a mat-button routerLink="/pos/billing" routerLinkActive="nav-active">
         <mat-icon>point_of_sale</mat-icon>
-        <span>New Bill</span>
+        <span>{{ 'New Bill' | translate }}</span>
       </a>
       <a mat-button routerLink="/pos/bills" routerLinkActive="nav-active">
         <mat-icon>receipt_long</mat-icon>
-        <span>Today's Bills</span>
+        <span>{{ "Today's Bills" | translate }}</span>
       </a>
       <a *ngIf="authService.canAccessUnit('amul')" mat-button routerLink="/amul/billing">
         <mat-icon>storefront</mat-icon>
-        <span>Amul POS</span>
+        <span>{{ 'Amul POS' | translate }}</span>
       </a>
     </nav>
 
@@ -24,14 +24,14 @@
       mat-icon-button
       class="cart-header-toggle"
       routerLink="/pos/cart"
-      [attr.aria-label]="'Cart, ' + cartService.itemCount + ' items'">
+      [attr.aria-label]="('Cart, ' + cartService.itemCount + ' items') | translate">
       <mat-icon>shopping_cart</mat-icon>
       <span *ngIf="cartService.itemCount > 0" class="cart-count">{{ cartService.itemCount }}</span>
     </a>
 
     <span class="spacer"></span>
     <span class="seller-name">{{ authService.getUser()?.name }}</span>
-    <button mat-icon-button (click)="authService.logout()" matTooltip="Logout" aria-label="Logout">
+    <button mat-icon-button (click)="authService.logout()" [matTooltip]="'Logout' | translate" [attr.aria-label]="'Logout' | translate">
       <mat-icon>logout</mat-icon>
     </button>
   </mat-toolbar>
@@ -47,14 +47,14 @@
               *ngFor="let category of categories"
               [selected]="selectedCategory === category"
               (click)="selectCategory(category)">
-              {{ category }}
+              {{ category | translate }}
             </mat-chip-option>
           </mat-chip-listbox>
         </div>
 
         <div *ngIf="menuItems.length === 0" class="empty-menu">
           <mat-icon>menu_book</mat-icon>
-          <p>No menu items available</p>
+          <p>{{ 'No menu items available' | translate }}</p>
         </div>
 
         <div class="menu-grid">
@@ -74,7 +74,7 @@
             <mat-card-actions>
               <button mat-raised-button color="primary" (click)="addToCart(item)" class="full-width" style="margin-top: 4px !important;">
                 <mat-icon>add_shopping_cart</mat-icon>
-                Add to Cart
+                {{ 'Add to Cart' | translate }}
               </button>
             </mat-card-actions>
           </mat-card>

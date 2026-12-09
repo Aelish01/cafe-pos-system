@@ -6,11 +6,12 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { forkJoin } from 'rxjs';
 import { AmulInventorySummary, AmulService, AmulTodaySummary } from '../../core/services/amul';
 import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../core/services/language';
 
 @Component({
   selector: 'app-amul-manager',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, MatSnackBarModule, PaginationControls],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, MatSnackBarModule, PaginationControls, TranslatePipe],
   templateUrl: './amul-manager.html'
 })
 export class AmulManager implements OnInit {

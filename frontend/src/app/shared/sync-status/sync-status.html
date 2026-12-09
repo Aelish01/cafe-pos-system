@@ -5,38 +5,38 @@
   <div class="sync-status-summary">
     <span class="sync-state">
       <span class="sync-dot"></span>
-      {{ (sync.syncing$ | async) ? 'Syncing...' : (sync.online$ | async) ? 'Online' : 'Offline' }}
+      {{ ((sync.syncing$ | async) ? 'Syncing...' : (sync.online$ | async) ? 'Online' : 'Offline') | translate }}
     </span>
-    <span class="sync-pending">{{ sync.pendingCount$ | async }} pending</span>
+    <span class="sync-pending">{{ sync.pendingCount$ | async }} {{ 'pending' | translate }}</span>
     <span class="sync-review" *ngIf="(sync.reviewCount$ | async) as reviewCount">
-      <ng-container *ngIf="reviewCount">{{ reviewCount }} needs review</ng-container>
+      <ng-container *ngIf="reviewCount">{{ reviewCount }} {{ 'needs review' | translate }}</ng-container>
     </span>
     <button type="button" class="sync-action" (click)="syncNow()"
       [disabled]="!sync.canTrySyncNow || (sync.syncing$ | async) || !(sync.pendingCount$ | async)">
-      Sync now
+      {{ 'Sync now' | translate }}
     </button>
     <button type="button" class="sync-details" (click)="showQueue = !showQueue"
       [attr.aria-expanded]="showQueue">
-      {{ showQueue ? 'Hide' : 'Details' }}
+      {{ (showQueue ? 'Hide' : 'Details') | translate }}
     </button>
   </div>
   <p class="sync-offline-note" *ngIf="(sync.online$ | async) === false">
-    Sales and selected payment methods are saved on this device; this app does not process or verify payments.
+    {{ 'Sales and selected payment methods are saved on this device; this app does not process or verify payments.' | translate }}
   </p>
   <p class="sync-offline-note sync-storage-error" *ngIf="sync.storageError$ | async as storageError">{{ storageError }}</p>
   <div class="sync-queue" *ngIf="showQueue">
-    <p *ngIf="!(sync.operations$ | async)?.length" class="sync-empty">No pending sales on this device.</p>
+    <p *ngIf="!(sync.operations$ | async)?.length" class="sync-empty">{{ 'No pending sales on this device.' | translate }}</p>
     <article class="sync-operation" *ngFor="let operation of sync.operations$ | async">
       <div>
-        <strong>{{ operation.entityType === 'amul-sale' ? 'Amul sale' : 'Cafe bill' }}</strong>
+        <strong>{{ (operation.entityType === 'amul-sale' ? 'Amul sale' : 'Cafe bill') | translate }}</strong>
         <span>{{ operation.createdAt | date:'short' }}</span>
         <small class="sync-review-message" *ngIf="operation.status === 'needsReview'">{{ operation.lastError }}</small>
-        <small *ngIf="operation.status === 'pending'">Waiting to sync</small>
+        <small *ngIf="operation.status === 'pending'">{{ 'Waiting to sync' | translate }}</small>
       </div>
       <button *ngIf="operation.status === 'needsReview' && !operation.isSynced"
         type="button" class="sync-action" (click)="retry(operation.id)"
         [disabled]="!sync.canTrySyncNow || (sync.syncing$ | async)">
-        Retry after review
+        {{ 'Retry after review' | translate }}
       </button>
     </article>
     <p *ngIf="actionError" class="sync-error">{{ actionError }}</p>

@@ -6,13 +6,14 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AmulMovement, AmulProduct, AmulService } from '../../core/services/amul';
 import { PageChange, PaginationControls } from '../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../core/services/language';
 
 type MovementFilter = 'all' | 'stock-in' | 'sale' | 'adjustment';
 
 @Component({
   selector: 'app-amul-inventory',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, MatSnackBarModule, PaginationControls],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, MatSnackBarModule, PaginationControls, TranslatePipe],
   templateUrl: './amul-inventory.html'
 })
 export class AmulInventory implements OnInit {
@@ -135,6 +136,7 @@ export class AmulInventory implements OnInit {
     if (type === 'opening') return 'Opening stock';
     if (type === 'purchase') return 'Stock added';
     if (type === 'sale') return 'Stock sold';
+    if (type === 'return') return 'Returned stock';
     return 'Stock adjusted';
   }
 

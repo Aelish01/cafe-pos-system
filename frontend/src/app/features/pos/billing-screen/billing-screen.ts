@@ -12,6 +12,7 @@ import { MenuService, MenuItem } from '../../../core/services/menu';
 import { CartService } from '../../../core/services/cart';
 import { AuthService } from '../../../core/services/auth';
 import { SyncStatus } from '../../../shared/sync-status/sync-status';
+import { TranslatePipe } from '../../../core/services/language';
 
 @Component({
   selector: 'app-billing-screen',
@@ -26,7 +27,8 @@ import { SyncStatus } from '../../../shared/sync-status/sync-status';
     MatToolbarModule,
     MatTooltipModule,
     MatSnackBarModule,
-    SyncStatus
+    SyncStatus,
+    TranslatePipe
   ],
   templateUrl: './billing-screen.html',
   styleUrl: './billing-screen.scss'

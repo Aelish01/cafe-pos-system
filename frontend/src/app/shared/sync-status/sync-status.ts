@@ -1,11 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { OfflineSyncService } from '../../core/services/offline-sync';
+import { TranslatePipe } from '../../core/services/language';
 
 @Component({
   selector: 'app-sync-status',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslatePipe],
   templateUrl: './sync-status.html',
   styleUrl: './sync-status.scss'
 })

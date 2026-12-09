@@ -21,23 +21,24 @@ import { Subscription } from 'rxjs';
 import { MenuService, MenuItem } from '../../../core/services/menu';
 import { AuthService } from '../../../core/services/auth';
 import { PageChange, PaginationControls } from '../../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../../core/services/language';
 
 @Component({
   selector: 'app-menu-dialog',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
-            MatCheckboxModule, MatButtonModule, MatDialogModule, MatIconModule],
+            MatCheckboxModule, MatButtonModule, MatDialogModule, MatIconModule, TranslatePipe],
   template: `
-    <h2 mat-dialog-title>{{ data ? 'Edit' : 'Add' }} Menu Item</h2>
+    <h2 mat-dialog-title>{{ (data ? 'Edit' : 'Add') | translate }} {{ 'Menu Item' | translate }}</h2>
     <mat-dialog-content>
       <form [formGroup]="form">
         <mat-form-field appearance="outline" class="full-width">
-          <mat-label>Name</mat-label>
+          <mat-label>{{ 'Name' | translate }}</mat-label>
           <input matInput formControlName="name" required>
-          <mat-error *ngIf="form.get('name')?.hasError('required')">Name is required</mat-error>
+          <mat-error *ngIf="form.get('name')?.hasError('required')">{{ 'Name is required' | translate }}</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline" class="full-width">
-          <mat-label>Category</mat-label>
+          <mat-label>{{ 'Category' | translate }}</mat-label>
           <input matInput formControlName="category" required>
         </mat-form-field>
         <mat-form-field appearance="outline" class="full-width">
@@ -273,7 +274,7 @@ export class MenuDialog {
     MatTableModule, MatButtonModule, MatIconModule, MatCardModule,
     MatSnackBarModule, MatSidenavModule, MatToolbarModule,
     MatListModule, MatDividerModule, MatProgressSpinnerModule,
-    RouterModule, MatDialogModule, PaginationControls
+    RouterModule, MatDialogModule, PaginationControls, TranslatePipe
   ],
   templateUrl: './menu-management.html',
   styleUrl: './menu-management.scss'

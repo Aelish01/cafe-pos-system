@@ -6,11 +6,12 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AmulCartLine, AmulPaymentMethod, AmulProduct, AmulSale, AmulService } from '../../core/services/amul';
 import { AuthService } from '../../core/services/auth';
 import { OfflineSyncService } from '../../core/services/offline-sync';
+import { TranslatePipe } from '../../core/services/language';
 
 @Component({
   selector: 'app-amul-billing',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, MatSnackBarModule, RouterLink, TranslatePipe],
   templateUrl: './amul-billing.html'
 })
 export class AmulBilling implements OnInit, AfterViewInit, OnDestroy {

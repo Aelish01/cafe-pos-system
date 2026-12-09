@@ -10,6 +10,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { CommonModule } from '@angular/common';
 import { AuthService } from '../../../core/services/auth';
 import { HttpErrorResponse } from '@angular/common/http';
+import { TranslatePipe } from '../../../core/services/language';
 
 @Component({
   selector: 'app-login',
@@ -22,7 +23,8 @@ import { HttpErrorResponse } from '@angular/common/http';
     MatInputModule,
     MatButtonModule,
     MatProgressSpinnerModule,
-    MatSnackBarModule
+    MatSnackBarModule,
+    TranslatePipe
   ],
   templateUrl: './login.html',
   styleUrl: './login.scss'

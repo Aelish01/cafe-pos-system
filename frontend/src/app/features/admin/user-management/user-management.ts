@@ -22,26 +22,27 @@ import { Subscription } from 'rxjs';
 import { UserService, User, OfflineDevice } from '../../../core/services/user';
 import { AuthService } from '../../../core/services/auth';
 import { PageChange, PaginationControls } from '../../../shared/pagination-controls/pagination-controls';
+import { TranslatePipe } from '../../../core/services/language';
 
 @Component({
   selector: 'app-user-dialog',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, MatFormFieldModule, MatInputModule,
-            MatSelectModule, MatButtonModule, MatDialogModule],
+            MatSelectModule, MatButtonModule, MatDialogModule, TranslatePipe],
   template: `
-    <h2 mat-dialog-title>{{ data ? 'Edit' : 'Add' }} User</h2>
+    <h2 mat-dialog-title>{{ (data ? 'Edit' : 'Add') | translate }} {{ 'User' | translate }}</h2>
     <mat-dialog-content>
       <form [formGroup]="form">
         <mat-form-field appearance="outline" style="width:100%;margin-bottom:.75rem">
-          <mat-label>Username</mat-label>
+          <mat-label>{{ 'Username' | translate }}</mat-label>
           <input matInput formControlName="username" required>
         </mat-form-field>
         <mat-form-field appearance="outline" style="width:100%;margin-bottom:.75rem">
-          <mat-label>Full Name</mat-label>
+          <mat-label>{{ 'Full Name' | translate }}</mat-label>
           <input matInput formControlName="name" required>
         </mat-form-field>
         <mat-form-field appearance="outline" style="width:100%;margin-bottom:.75rem" *ngIf="!data">
-          <mat-label>Password</mat-label>
+          <mat-label>{{ 'Password' | translate }}</mat-label>
           <input matInput type="password" formControlName="password">
           <mat-hint>At least 6 characters</mat-hint>
         </mat-form-field>
@@ -175,7 +176,7 @@ export class ResetPasswordDialog {
     MatTableModule, MatButtonModule, MatIconModule, MatCardModule,
     MatSnackBarModule, MatSidenavModule, MatToolbarModule,
     MatListModule, MatDividerModule, MatProgressSpinnerModule, MatTooltipModule,
-    RouterModule, MatDialogModule, PaginationControls
+    RouterModule, MatDialogModule, PaginationControls, TranslatePipe
   ],
   templateUrl: './user-management.html',
   styleUrl: './user-management.scss'
